@@ -5,10 +5,61 @@
 ## 可用條件
 
 1. **先讀登入後的正式 PL3 D1**（`GET /api/admin/ops`）；禁止以 Notion／Sheets 同步鏡像替代。確認既有 `purchases` 官方訂單 ID、通路、原幣總額、商品分配、銀行實收、付款回報、通知與客單是否已存在。
-2. 必須有一張已存在、經官方證據核對的採購。若 D1 中沒有、原幣總額不符、六件商品行不明或已被分配完，**停止並人工核對**；不建立新採購、不抬高原採購總額，也不再次請款。
+2. 先用正式 PL3 營運快照核實該官方採購是否存在。有則使用原本「既有採購分配」路徑；沒有時，只有主購核對完整官方原始訂單、Notion 採購來源、自購與客訂件數後，才可使用 `historical_import` 在 D1 建立**不計卡額、無現金流、不可當作第二次下單的歷史證據鏡像**。官方實際訂單與 Notion 已有支出都不重建、不再次請款。來源不清一律拒絕。
 3. 來源 Notion 人工客單與其精確更新版本需確認；銀行證據（日期時間、末五碼、金額、銀行唯一或主購防重鍵）需人工查重。
 4. 需主購登入及近期高風險操作 OTP；透過 `POST /api/admin/ops/command` 發送，每次帶實際最新 `version`、唯一 `key` 與 `command`。
 5. **若舊採購 `items` 缺 `official_line_key`，必須用 `existing_line_mappings` 逐筆對應原件數及商品行**，否則自動拒絕；不得猜測。
+
+## 重要：D1 pl_ops_entities 查無資料，不代表所有 PL3 歷史紀錄不存在
+
+`loadOperations` 在 `pl_ops_state.document_json` 仍含 `groups` 陣列時，會使用舊版聚合資料；只查 `pl_ops_entities` 可能產生假陰性。先用唯讀 SQL 排除：
+
+```sql
+SELECT version, updated_at,
+       json_type(document_json, '$.groups') AS legacy_groups_type,
+       json_array_length(json_extract(document_json, '$.purchases')) AS legacy_purchase_count
+FROM pl_ops_state WHERE id='main';
+
+SELECT json_extract(p.value, '$.id') AS id,
+       json_extract(p.value, '$.official_order') AS official_order, p.value AS purchase_json
+FROM pl_ops_state AS s, json_each(s.document_json, '$.purchases') AS p
+WHERE s.id='main' AND p.value LIKE '%OFFICIAL_ORDER_TO_CHECK%';
+
+SELECT kind, entity_id, version, created_at FROM pl_ops_entity_history
+WHERE kind IN ('purchases','orders','receipts','reports')
+  AND (before_json LIKE '%OFFICIAL_ORDER_TO_CHECK%'
+    OR after_json LIKE '%OFFICIAL_ORDER_TO_CHECK%'
+    OR before_json LIKE '%BANK_REFERENCE_TO_CHECK%'
+    OR after_json LIKE '%BANK_REFERENCE_TO_CHECK%')
+ORDER BY version DESC LIMIT 30;
+```
+
+SQL 中兩個佔位詞需替換實際的官方訂單及銀行防重識別碼；**不得把真實客戶資料寫入公開 GitHub 測試或文件**。若舊版聚合資料或歷史變更曾經出現同單，停止歷史鏡像回填並逐筆核對來源。
+
+## D1 確實沒有該採購時：歷史證據鏡像
+
+`historical_import` 與既有採購模式互斥；只有 D1 查無原單時才可執行。範例參數（全為虛構資料）：
+
+```json
+{
+  "purchase_id": "HISTORICAL-EXAMPLE-ORDER-001",
+  "expected_purchase_items": 0,
+  "historical_import": {
+    "confirmed": true,
+    "no_new_card_spend": true,
+    "evidence": "官方原單及 Notion 已有舊採購支出的完整核對證據",
+    "original_purchase_url": "https://app.notion.com/p/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "official_order_date": "2026-11-01",
+    "owner_self_items": [
+      {"official_line_key":"A-EYE","name":"A款眼影盤","quantity":1,"unit_price_jpy":3080},
+      {"official_line_key":"A-LIP","name":"A款唇彩","quantity":1,"unit_price_jpy":1760},
+      {"official_line_key":"A-NAIL","name":"A款指甲油","quantity":1,"unit_price_jpy":2860}
+    ]
+  }
+}
+```
+
+此模式在 D1 新增的是已向官方購買商品的**歷史參照**，不是第二筆官方交易；無刷卡支出、無新商品台幣售價、無新增通知。官方六件明細、總額與剩餘三件自購歸屬都必須經原始訂單核對。
 
 ## 寫入行為
 
