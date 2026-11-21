@@ -126,3 +126,64 @@ test('D1 atomic backfill persists one receipt and replays idempotency key withou
  assert.equal((await loadOperations(env)).version,1);
  env.db.close();
 });
+
+const historicalCommand=()=>{
+ const c=cmd();
+ return {...c,purchase_id:'HISTORICAL-EXAMPLE-ORDER-001',expected_purchase_items:0,
+  historical_import:{confirmed:true,no_new_card_spend:true,
+   evidence:'主購已核對官方 #EXAMPLE-ORDER-001 原訂單紀錄，現有 Notion 已記支出；只補 D1 追蹤證據，不新增刷卡',
+   original_purchase_url:'https://app.notion.com/p/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+   official_order_date:'2026-11-01',
+   owner_self_items:manifest.slice(0,3).map(x=>({...x}))}
+ };
+};
+test('historical missing-purchase path records one evidence-only D1 reference, six-piece ownership, one prepaid receipt and no second charge',()=>{
+ const before=fixture();before.purchases=[];
+ const result=execute(before,historicalCommand()),s=result.state,p=s.purchases[0];
+ assert.equal(before.purchases.length,0);
+ assert.equal(s.purchases.length,1);assert.equal(p.id,'HISTORICAL-EXAMPLE-ORDER-001');
+ assert.equal(p.shop,'Example Official Store');assert.equal(p.official_order,'EXAMPLE-ORDER-001');
+ assert.equal(p.original_amount,16080);assert.equal(p.actual_twd,null);
+ assert.equal(p.card_budget_impact_twd,0);assert.equal(p.budget_mode,'historical_evidence_only');
+ assert.equal(p.owner_self_items.length,3);assert.equal(p.items.length,3);
+ assert.equal(p.owner_self_items.reduce((n,x)=>n+x.quantity,0)+p.items.reduce((n,x)=>n+x.quantity,0),6);
+ assert.equal(s.orders.length,1);assert.equal(s.orders[0].items.length,3);
+ assert.equal(s.orders[0].goods_twd,null);assert.equal(s.invoices.length,1);
+ assert.equal(s.invoices[0].phase,'deposit');assert.equal(s.invoices[0].goods_amount_twd,null);
+ assert.equal(s.receipts.length,1);assert.equal(s.allocations.length,1);assert.equal(s.allocations[0].amount_twd,1200);
+ assert.equal(s.notices.length,0);assert.equal(s.config.card_available_twd,2500);
+ assert.equal(result.result.historical_purchase_reference_created,true);
+ assert.equal(result.result.official_orders_placed,0);assert.equal(result.result.card_charge_added_twd,0);
+ const mirrored=operationsMirrorDocuments(s).find(x=>x.record_id===orderId);
+ assert.equal(mirrored.document.purchases[0].historical_import.official_order_placed,false);
+});
+test('missing historical evidence, owner self mapping or explicit no-new-card confirmation fails closed',()=>{
+ const prior=fixture();prior.purchases=[];
+ const c=historicalCommand();
+ assert.throws(()=>execute(prior,{...c,historical_import:undefined}),/缺少既有官方訂單/);
+ assert.throws(()=>execute(prior,{...c,historical_import:{...c.historical_import,no_new_card_spend:false}}),/缺少既有官方訂單/);
+ assert.throws(()=>execute(prior,{...c,historical_import:{...c.historical_import,owner_self_items:c.historical_import.owner_self_items.slice(1)}}),/主購自購品項/);
+ assert.throws(()=>execute(prior,{...c,expected_purchase_items:3}),/零筆分配/);
+ assert.equal(prior.orders.length,0);assert.equal(prior.purchases.length,0);assert.equal(prior.receipts.length,0);
+});
+test('historical mode refuses to bypass an existing official purchase even if the requested purchase ID differs',()=>{
+ const prior=fixture();
+ assert.throws(()=>execute(prior,historicalCommand()),/同一官方採購在正式帳本已有其他紀錄/);
+ assert.equal(prior.orders.length,0);assert.equal(prior.receipts.length,0);
+});
+test('historical evidence mirror import is idempotent through D1 and cannot create a second purchase or bank receipt',async()=>{
+ const env=sqlEnv();await installOperations(env);
+ const s=fixture();s.purchases=[];
+ env.db.prepare("UPDATE pl_ops_state SET document_json=? WHERE id='main'").run(JSON.stringify(s));
+ const first={key:'example-history-0001',version:0,command:historicalCommand()};
+ const executed=await executeOperation(first,'owner',env);
+ assert.equal(executed.ok,true);assert.equal(executed.result.historical_purchase_reference_created,true);
+ const replay=await executeOperation(first,'owner',env);assert.equal(replay.replayed,true);
+ const current=await loadOperations(env);
+ assert.equal(current.version,1);assert.equal(current.state.orders.length,1);
+ assert.equal(current.state.purchases.length,1);assert.equal(current.state.receipts.length,1);
+ assert.equal(current.state.allocations.length,1);assert.equal(current.state.notices.length,0);
+ await assert.rejects(()=>executeOperation({key:'example-history-0002',version:1,command:historicalCommand()},'owner',env),/重複回填/);
+ assert.equal((await loadOperations(env)).version,1);
+ env.db.close();
+});
