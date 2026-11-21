@@ -3,6 +3,7 @@ import{normalizeBenefitPreference,BENEFIT_GROUP}from './benefit-checkout.js';
 import{starTraceAdmission}from './star-trace-admission.js';
 import{applyBenefit}from './operations-benefits.js';
 import{completeLegacyOperations}from './legacy-operations-reconcile.js';
+import {ownerPrepaidBackfill} from './operations-manual-prepaid.js';
 import{settleLegacyPayment}from './legacy-payment-settlement.js';
 import{applyService}from './operations-services.js';
 import{groupCapacityLimit,occupiedGroupQuantity,occupiedProductQuantity,productCapacityExceeded}from './group-capacity.js';
@@ -172,6 +173,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   changed.push(oid);result={order_id:oid,status:'review_pending',notices_created:0,invoices_created:0};break;
  }
  case 'legacy_reconcile':{result=completeLegacyOperations(s,c,{now,id});break;}
+ case 'manual_prepaid_backfill':{result=ownerPrepaidBackfill(s,c,{now,id});break;}
  case 'legacy_payment_reconcile_single':{result=settleLegacyPayment(s,c,{now,id});break;}
  case 'catalog_restore_approved':{
   must(c.confirmed===true,'請確認沿用舊站已公開核准的內容');let published=0;const blocked=[];
@@ -667,6 +669,7 @@ export function operationalTasks(s,now=new Date().toISOString()){
  for(const g of s.groups)if(g.status==='open'&&g.deadline&&g.deadline<now&&!(g.id===BENEFIT_GROUP&&g.sale_phase!=='finished'))add('group',g.id,'團次已到結單時間',g.title,1);
  for(const n of s.notices)if(['draft','failed','unknown','queued'].includes(n.status))add('notice',n.id,n.status==='draft'?'通知待審核':n.status==='unknown'?'寄送結果不明，禁止直接重寄':n.status==='queued'?'通知待寄出':'通知失敗',n.subject,n.status==='unknown'?0:1);
  for(const r of s.reports||[])if(r.status==='pending')add('report',r.id,'客人付款回報待核帳',r.order_id+' · NT$'+r.amount_twd,1);
+ for(const o of s.orders.filter(o=>o.manual_prepaid?.goods_price_pending))add('prepaid',o.id,'已收預付款／最終台幣商品價仍待確認',o.id+' · 已收 NT$'+o.manual_prepaid.deposit_amount_twd+'；官方採購已關聯，勿重寄付款通知',1);
  for(const b of s.invoices){if(b.status==='void')continue;const due=balance(s,b);if(!b.finalized)add('invoice',b.id,'帳款金額待確認',b.order_id);else if(due>0&&b.channel==='cod')add('invoice',b.id,'貨到付款待平台撥款',b.order_id+' · NT$'+due);else if(due>0)add('invoice',b.id,b.due_at&&b.due_at<now?'付款已逾期':'等待付款',b.order_id+' · NT$'+due,b.due_at&&b.due_at<now?1:3);}
  for(const p of s.purchases)if(p.actual_twd===null)add('purchase',p.id,'實際刷卡金額待核對',p.shop+' · '+p.official_order,1);
  for(const b of s.invoices)if(b.finalized&&b.amount_twd!==null&&balance(s,b)===null)add('invoice',b.id,'歷史已核對款項待補入帳證據',b.order_id+' · 不列為未付款、不催繳',1);
