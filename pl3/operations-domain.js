@@ -668,54 +668,8 @@ export function operationalTasks(s,now=new Date().toISOString()){
  for(const o of s.orders.filter(o=>o.status==='review_pending'))add('order',o.id,'待實算申請需主購人工審核',o.id+' · 不產生帳款或付款通知',1);
  for(const g of s.groups)if(g.status==='open'&&g.deadline&&g.deadline<now&&!(g.id===BENEFIT_GROUP&&g.sale_phase!=='finished'))add('group',g.id,'團次已到結單時間',g.title,1);
  for(const n of s.notices)if(['draft','failed','unknown','queued'].includes(n.status))add('notice',n.id,n.status==='draft'?'通知待審核':n.status==='unknown'?'寄送結果不明，禁止直接重寄':n.status==='queued'?'通知待寄出':'通知失敗',n.subject,n.status==='unknown'?0:1);
- for(const r of s.reports||[])if(r.status==='pending')add('report',r.id,'客人付款回報待核帳',r.order_id+' · NT
- for(const b of s.invoices){if(b.status==='void')continue;const due=balance(s,b);if(!b.finalized)add('invoice',b.id,'帳款金額待確認',b.order_id);else if(due>0&&b.channel==='cod')add('invoice',b.id,'貨到付款待平台撥款',b.order_id+' · NT$'+due);else if(due>0)add('invoice',b.id,b.due_at&&b.due_at<now?'付款已逾期':'等待付款',b.order_id+' · NT$'+due,b.due_at&&b.due_at<now?1:3);}
- for(const p of s.purchases)if(p.actual_twd===null)add('purchase',p.id,'實際刷卡金額待核對',p.shop+' · '+p.official_order,1);
- for(const b of s.invoices)if(b.finalized&&b.amount_twd!==null&&balance(s,b)===null)add('invoice',b.id,'歷史已核對款項待補入帳證據',b.order_id+' · 不列為未付款、不催繳',1);
- for(const o of s.orders.filter(open)){if(!email(o.email)&&o.first_channel!=='cod')add('order',o.id,'缺少Email，無法通知',o.id,1);if(!o.items.length)add('order',o.id,'商品明細待補齊',o.id,1);for(const l of o.items.filter(l=>!['service','fee'].includes(l.fulfillment_kind))){if(l.hold&&!l.hold.released_at)add('purchase',l.id,'採購延後，須確認解除條件',o.id+' · '+l.name+' · '+l.hold.until,1);else if(l.fulfillment_kind==='forwarding'&&l.overseas<l.quantity)add('warehouse',l.id,'轉運品等待海外倉入庫',o.id+' · '+l.name);else if(l.fulfillment_kind!=='forwarding'&&l.purchased<l.quantity&&firstPaid(s,o))add('purchase',l.id,'可採購',o.id+' · '+l.name+' ×'+(l.quantity-l.purchased));if(l.purchased>l.overseas)add('warehouse',l.id,'等待海外倉入庫',o.id+' · '+l.name,3);if(l.taiwan>l.shipped)add('shipment',l.id,'台灣倉待出貨',o.id+' · '+l.name);}}
- for(const r of s.service_requests||[]){if(r.status==='pending')add('service',r.id,'委託待核實報價',r.description,1);if(r.status==='accepted'&&['payment','korea'].includes(r.kind)&&firstPaid(s,order(s,r.order_id)))add('service',r.id,'已收款委託待實際履行',r.description,1);}
- for(const r of s.receipts)if(credit(s,r)>0)add('credit',r.id,'溢付款待分配／退款',r.customer_email+' · NT$'+credit(s,r));
- return tasks.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-}
-
-export function operatingStatus(s,o){
- if(o.status==='cancelled')return '已取消';if(o.status==='excluded')return '取消／缺貨歷史';if(o.status==='waitlisted')return '候補中／尚未取得採購名額';if(o.status==='review_pending')return '申請已送出／待主購人工審核（暫不付款）';
- if(o.status==='completed')return '已完成';const lines=(o.items||[]).filter(l=>!['service','fee'].includes(l.fulfillment_kind)),sum=k=>lines.reduce((n,l)=>n+(Number(l[k])||0),0),q=sum('quantity');
- if(q&&sum('delivered')===q)return '已完成';if(sum('shipped')>0)return sum('shipped')===q?'台灣已寄出':'部分已寄出';
- const bills=s.invoices.filter(b=>b.order_id===o.id&&b.status!=='void'),second=bills.find(b=>b.phase==='second'),first=bills.find(b=>b.phase==='first');
- if(q&&sum('taiwan')>0){if(!second?.finalized)return '商品抵台／待二補結算';if(balance(s,second)>0)return second.channel==='cod'?'抵台／二補貨到付款':'等待第二次付款';return '抵台／待出貨';}
- if(sum('transit')>0)return '國際運送中';if(sum('overseas')>0)return '海外倉庫已到貨';
- const sale=o.group_id===BENEFIT_GROUP?s.groups.find(g=>g.id===BENEFIT_GROUP)?.sale_phase:null;
- if(sum('purchased')>0){if(sale==='awaiting_second'&&sum('purchased')<q)return '部分已購得／餘量順延二販';return sum('purchased')===q?'預購等待中':sale==='finished'?'部分購得／未購得待公告':'部分已採購';}
- if(sale==='awaiting_second')return '一販未購得／自動順延二販';
- if(sale==='finished')return '搶購未購得／待退款或結案公告';
- if(lines.some(l=>l.hold&&!l.hold.released_at))return '採購延後／待確認解除';if(first?.finalized&&balance(s,first)===0)return o.service_kind==='forwarding'?'轉運品等待海外倉入庫':['payment','korea'].includes(o.service_kind)?'已收款／待執行服務':'已收款／待採購';if(first?.channel==='cod')return '商品款貨到付款';if(first?.finalized&&balance(s,first)>0)return '待第一階段付款';return o.source_status||'訂購申請待確認';
-}
-+r.amount_twd,1);
- for(const o of s.orders.filter(o=>o.manual_prepaid?.goods_price_pending))add('prepaid',o.id,'已收預付款／最終台幣商品價仍待確認',o.id+' · 已收 NT
- for(const b of s.invoices){if(b.status==='void')continue;const due=balance(s,b);if(!b.finalized)add('invoice',b.id,'帳款金額待確認',b.order_id);else if(due>0&&b.channel==='cod')add('invoice',b.id,'貨到付款待平台撥款',b.order_id+' · NT$'+due);else if(due>0)add('invoice',b.id,b.due_at&&b.due_at<now?'付款已逾期':'等待付款',b.order_id+' · NT$'+due,b.due_at&&b.due_at<now?1:3);}
- for(const p of s.purchases)if(p.actual_twd===null)add('purchase',p.id,'實際刷卡金額待核對',p.shop+' · '+p.official_order,1);
- for(const b of s.invoices)if(b.finalized&&b.amount_twd!==null&&balance(s,b)===null)add('invoice',b.id,'歷史已核對款項待補入帳證據',b.order_id+' · 不列為未付款、不催繳',1);
- for(const o of s.orders.filter(open)){if(!email(o.email)&&o.first_channel!=='cod')add('order',o.id,'缺少Email，無法通知',o.id,1);if(!o.items.length)add('order',o.id,'商品明細待補齊',o.id,1);for(const l of o.items.filter(l=>!['service','fee'].includes(l.fulfillment_kind))){if(l.hold&&!l.hold.released_at)add('purchase',l.id,'採購延後，須確認解除條件',o.id+' · '+l.name+' · '+l.hold.until,1);else if(l.fulfillment_kind==='forwarding'&&l.overseas<l.quantity)add('warehouse',l.id,'轉運品等待海外倉入庫',o.id+' · '+l.name);else if(l.fulfillment_kind!=='forwarding'&&l.purchased<l.quantity&&firstPaid(s,o))add('purchase',l.id,'可採購',o.id+' · '+l.name+' ×'+(l.quantity-l.purchased));if(l.purchased>l.overseas)add('warehouse',l.id,'等待海外倉入庫',o.id+' · '+l.name,3);if(l.taiwan>l.shipped)add('shipment',l.id,'台灣倉待出貨',o.id+' · '+l.name);}}
- for(const r of s.service_requests||[]){if(r.status==='pending')add('service',r.id,'委託待核實報價',r.description,1);if(r.status==='accepted'&&['payment','korea'].includes(r.kind)&&firstPaid(s,order(s,r.order_id)))add('service',r.id,'已收款委託待實際履行',r.description,1);}
- for(const r of s.receipts)if(credit(s,r)>0)add('credit',r.id,'溢付款待分配／退款',r.customer_email+' · NT$'+credit(s,r));
- return tasks.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
-}
-
-export function operatingStatus(s,o){
- if(o.status==='cancelled')return '已取消';if(o.status==='excluded')return '取消／缺貨歷史';if(o.status==='waitlisted')return '候補中／尚未取得採購名額';if(o.status==='review_pending')return '申請已送出／待主購人工審核（暫不付款）';
- if(o.status==='completed')return '已完成';const lines=(o.items||[]).filter(l=>!['service','fee'].includes(l.fulfillment_kind)),sum=k=>lines.reduce((n,l)=>n+(Number(l[k])||0),0),q=sum('quantity');
- if(q&&sum('delivered')===q)return '已完成';if(sum('shipped')>0)return sum('shipped')===q?'台灣已寄出':'部分已寄出';
- const bills=s.invoices.filter(b=>b.order_id===o.id&&b.status!=='void'),second=bills.find(b=>b.phase==='second'),first=bills.find(b=>b.phase==='first');
- if(q&&sum('taiwan')>0){if(!second?.finalized)return '商品抵台／待二補結算';if(balance(s,second)>0)return second.channel==='cod'?'抵台／二補貨到付款':'等待第二次付款';return '抵台／待出貨';}
- if(sum('transit')>0)return '國際運送中';if(sum('overseas')>0)return '海外倉庫已到貨';
- const sale=o.group_id===BENEFIT_GROUP?s.groups.find(g=>g.id===BENEFIT_GROUP)?.sale_phase:null;
- if(sum('purchased')>0){if(sale==='awaiting_second'&&sum('purchased')<q)return '部分已購得／餘量順延二販';return sum('purchased')===q?'預購等待中':sale==='finished'?'部分購得／未購得待公告':'部分已採購';}
- if(sale==='awaiting_second')return '一販未購得／自動順延二販';
- if(sale==='finished')return '搶購未購得／待退款或結案公告';
- if(lines.some(l=>l.hold&&!l.hold.released_at))return '採購延後／待確認解除';if(first?.finalized&&balance(s,first)===0)return o.service_kind==='forwarding'?'轉運品等待海外倉入庫':['payment','korea'].includes(o.service_kind)?'已收款／待執行服務':'已收款／待採購';if(first?.channel==='cod')return '商品款貨到付款';if(first?.finalized&&balance(s,first)>0)return '待第一階段付款';return o.source_status||'訂購申請待確認';
-}
-+o.manual_prepaid.deposit_amount_twd+'；官方採購已關聯，勿重寄付款通知',1);
+ for(const r of s.reports||[])if(r.status==='pending')add('report',r.id,'客人付款回報待核帳',r.order_id+' · NT$'+r.amount_twd,1);
+ for(const o of s.orders.filter(o=>o.manual_prepaid?.goods_price_pending))add('prepaid',o.id,'已收預付款／最終台幣商品價仍待確認',o.id+' · 已收 NT$'+o.manual_prepaid.deposit_amount_twd+'；官方採購已關聯，勿重寄付款通知',1);
  for(const b of s.invoices){if(b.status==='void')continue;const due=balance(s,b);if(!b.finalized)add('invoice',b.id,'帳款金額待確認',b.order_id);else if(due>0&&b.channel==='cod')add('invoice',b.id,'貨到付款待平台撥款',b.order_id+' · NT$'+due);else if(due>0)add('invoice',b.id,b.due_at&&b.due_at<now?'付款已逾期':'等待付款',b.order_id+' · NT$'+due,b.due_at&&b.due_at<now?1:3);}
  for(const p of s.purchases)if(p.actual_twd===null)add('purchase',p.id,'實際刷卡金額待核對',p.shop+' · '+p.official_order,1);
  for(const b of s.invoices)if(b.finalized&&b.amount_twd!==null&&balance(s,b)===null)add('invoice',b.id,'歷史已核對款項待補入帳證據',b.order_id+' · 不列為未付款、不催繳',1);
