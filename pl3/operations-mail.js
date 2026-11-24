@@ -1,6 +1,8 @@
 import {noticeHtml} from './notice-format.js';
 const enc=new TextEncoder();const base64=s=>btoa(String.fromCharCode(...enc.encode(s)));const url64=s=>base64(s).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
 const mailError=(code,definite)=>Object.assign(new Error(code),{code,definite});
+const transportKind=e=>e?.name==='TimeoutError'?'timeout':e?.name==='AbortError'?'aborted':e?.name==='TypeError'?'fetch_type_error':'transport_exception';
+const oauthErrorKind=async r=>{try{const code=(await r.clone().json())?.error;return ['invalid_grant','invalid_client','unauthorized_client','access_denied','temporarily_unavailable','server_error'].includes(code)?code:'provider_error';}catch{return 'unparseable_response';}};
 // Stable RFC Message-ID: an operator can search Gmail Sent manually even if
 // the send API acknowledgement was lost. This does not require Gmail read scope.
 export async function operationsMailMessageId(key){
@@ -10,8 +12,10 @@ export async function operationsMailMessageId(key){
 }
 export async function gmailAccess(env,fetcher=fetch){
  if(!env.GMAIL_CLIENT_ID||!env.GMAIL_CLIENT_SECRET||!env.GMAIL_REFRESH_TOKEN)throw mailError('GMAIL_CONFIGURATION_MISSING',true);
- let r;try{r=await fetcher('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:env.GMAIL_REFRESH_TOKEN,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)});}catch{throw mailError('GMAIL_AUTH_UNAVAILABLE',true);}
- if(!r.ok)throw mailError('GMAIL_AUTH_RECONNECT_REQUIRED',true);const token=await r.json();if(!token.access_token)throw mailError('GMAIL_AUTH_RECONNECT_REQUIRED',true);return token.access_token;
+ let r;try{r=await fetcher('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:env.GMAIL_CLIENT_ID,client_secret:env.GMAIL_CLIENT_SECRET,refresh_token:env.GMAIL_REFRESH_TOKEN,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)});}catch(e){console.error('PL3 Gmail OAuth transport unavailable',transportKind(e));throw mailError('GMAIL_AUTH_UNAVAILABLE',true);}
+ if(!r.ok){console.error('PL3 Gmail OAuth rejected',r.status,await oauthErrorKind(r));throw mailError('GMAIL_AUTH_RECONNECT_REQUIRED',true);}
+ let token;try{token=await r.json();}catch{console.error('PL3 Gmail OAuth acknowledgement malformed_json',r.status);throw mailError('GMAIL_AUTH_RESPONSE_INVALID',true);}
+ if(!token.access_token)throw mailError('GMAIL_AUTH_RECONNECT_REQUIRED',true);return token.access_token;
 }
 export async function sendOperationsMail(env,n,key,fetcher=fetch){
  if(env.GMAIL_SENDER!=='petitelueur.pl@gmail.com')throw mailError('OFFICIAL_SENDER_REQUIRED',true);
@@ -34,11 +38,12 @@ export async function sendOperationsMail(env,n,key,fetcher=fetch){
  const attachments=files.map(f=>['Content-Type: '+f.mime_type,'Content-Transfer-Encoding: base64',"Content-Disposition: attachment; filename*=UTF-8''"+encodeURIComponent(f.name),'',f.base64_data.match(/.{1,76}/g).join('\r\n')].join('\r\n'));
  const raw=headers.concat(files.length?multipart('mixed',boundary,[body,...attachments]):body).join('\r\n');
  let r;try{r=await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({raw:url64(raw)}),signal:AbortSignal.timeout(25000)});}catch(e){
-  const timeout=e?.name==='TimeoutError'||e?.name==='AbortError';
-  console.error('PL3 Gmail acknowledgement unavailable',timeout?'timeout_or_abort':'transport_exception');
-  throw mailError(timeout?'GMAIL_ACK_TIMEOUT_OR_ABORT':'GMAIL_ACK_TRANSPORT_EXCEPTION',false);
+  const reason=transportKind(e);
+  console.error('PL3 Gmail acknowledgement unavailable',reason);
+  throw mailError(reason==='timeout'||reason==='aborted'?'GMAIL_ACK_TIMEOUT_OR_ABORT':'GMAIL_ACK_TRANSPORT_EXCEPTION',false);
  }
  if(!r.ok){
+  console.error('PL3 Gmail send rejected',r.status);
   if(r.status>=500)throw mailError('GMAIL_PROVIDER_HTTP_5XX_UNCERTAIN',false);
   throw mailError(r.status===403?'GMAIL_PERMISSION_DENIED':'GMAIL_SEND_REJECTED',true);
  }

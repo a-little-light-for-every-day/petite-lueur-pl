@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
 import {operationsMailMessageId,sendOperationsMail} from '../operations-mail.js';
 
 const key='mail-claim:stable-key-001';
@@ -36,6 +37,32 @@ test('unknown acknowledgement preserves diagnostic reasons and never claims a de
 test('pre-send OAuth errors and definite Gmail rejections remain distinct',async()=>{
  await assert.rejects(sendOperationsMail(env,notice,key,async()=>new Response('{}',{status:401})),e=>e.code==='GMAIL_AUTH_RECONNECT_REQUIRED'&&e.definite===true);
  await assert.rejects(sendOperationsMail(env,notice,key,mock(async()=>new Response('{}',{status:403}))),e=>e.code==='GMAIL_PERMISSION_DENIED'&&e.definite===true);
+});
+
+test('OAuth rejection logs a safe provider reason without changing the stable outcome code',async()=>{
+ const logs=[];const original=console.error;console.error=(...parts)=>logs.push(parts);
+ try{
+  await assert.rejects(sendOperationsMail(env,notice,key,async()=>new Response(JSON.stringify({error:'invalid_grant'}),{status:400})),e=>e.code==='GMAIL_AUTH_RECONNECT_REQUIRED'&&e.definite===true);
+ }finally{console.error=original;}
+ assert.deepEqual(logs[0],['PL3 Gmail OAuth rejected',400,'invalid_grant']);
+});
+
+test('a malformed OAuth success is a definite pre-send failure',async()=>{
+ let sendRequested=false;
+ await assert.rejects(sendOperationsMail(env,notice,key,async(url)=>{
+  if(url.includes('oauth2.googleapis.com'))return new Response('not JSON',{status:200});
+  sendRequested=true;return new Response('{}',{status:200});
+ }),e=>e.code==='GMAIL_AUTH_RESPONSE_INVALID'&&e.definite===true);
+ assert.equal(sendRequested,false);
+});
+
+test('transport diagnostics omit the thrown network message and preserve uncertain status',async()=>{
+ const logs=[];const original=console.error;console.error=(...parts)=>logs.push(parts);
+ try{
+  await assert.rejects(sendOperationsMail(env,notice,key,mock(async()=>{throw Object.assign(new TypeError('secret-bearing detail'),{cause:{code:'ECONNRESET'}});})),e=>e.code==='GMAIL_ACK_TRANSPORT_EXCEPTION'&&e.definite===false);
+ }finally{console.error=original;}
+ assert.deepEqual(logs[0],['PL3 Gmail acknowledgement unavailable','fetch_type_error']);
+ assert.equal(JSON.stringify(logs).includes('secret-bearing detail'),false);
 });
 
 test('notice formatting preserves URLs and approved text in both MIME alternatives with attachments', async()=>{
