@@ -18,7 +18,9 @@ export function ownerPrepaidBackfill(s,c,{now,id}){
  ensure(exactDate(c.source_revision),'缺少已核對之 Notion 來源版本');
  ensure(!s.orders.some(o=>o.id===c.order_id || o.source_url===c.source_order_url || (o.source_purchase_id===c.purchase_id && o.email?.toLowerCase()===e)),'此客單／來源或官方採購客訂已存在，禁止重複回填');
  let p=s.purchases.find(x=>x.id===c.purchase_id);
- const matchingPurchases=s.purchases.filter(x=>x.shop===c.shop && x.official_order===c.official_order);
+ const normalizeShop=x=>String(x||'').trim().toLowerCase();
+ const normalizeOfficial=x=>String(x||'').trim().replace(/^#\s*/,'').toUpperCase();
+ const matchingPurchases=s.purchases.filter(x=>normalizeShop(x.shop)===normalizeShop(c.shop) && normalizeOfficial(x.official_order)===normalizeOfficial(c.official_order));
  ensure(matchingPurchases.length<=1 && (!matchingPurchases.length || matchingPurchases[0]===p),'同一官方採購在正式帳本已有其他紀錄，先停止查重');
  const historicalMissing=!p;
  ensure(positive(c.expected_original_amount),'必須核對官方採購原幣總額');
