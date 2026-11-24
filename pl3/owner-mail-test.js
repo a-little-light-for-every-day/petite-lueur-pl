@@ -37,7 +37,9 @@ async function read(env,id){
 }
 export async function ownerMailTestStatus(env,id){
  if(!validMailTestId(id))throw new Error('Invalid mail test id');
- await ensure(env);return read(env,id);
+ const table=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='pl_owner_mail_tests'").first();
+ if(!table)return {ok:true,status:'not_found'};
+ return read(env,id);
 }
 export async function runOwnerMailTest(env,id,fetcher=fetch){
  if(!validMailTestId(id))throw new Error('Invalid mail test id');
