@@ -9,6 +9,7 @@ import{customerServiceView}from './operations-services.js';
 import {readApprovedLegacyCatalog,planLegacyCatalogImport,legacyProductDraft} from './catalog-source.js';
 import { checkoutOperations,publicOperationsCatalog,installOperations,operationsView,executeOperation,importOperations,sendQueuedNotice,recoverMailClaims,loadOperations,loadCatalogState,saveOperationsAttachment } from "./operations-store.js";
 import { sendOperationsMail,gmailAccess } from "./operations-mail.js";
+import {runOwnerMailTest,ownerMailTestStatus,validMailTestId} from "./owner-mail-test.js";
 import { balance,applyOperation,operatingStatus } from "./operations-domain.js";
 import { paymentInstructionsFor } from './payment-instructions.js';
 import { qaPaymentBillSet, qaPaymentBillStatus, qaPaymentBillForCustomer, qaPaymentReport } from './qa-payment-bill.js';
@@ -481,6 +482,16 @@ export default {
         }
         if(url.pathname==="/api/admin/ops/mail-drain"&&request.method==="POST"){
           await recoverMailClaims(env);const rows=await env.DB.prepare("SELECT notice_id FROM pl_ops_mail WHERE status='queued' ORDER BY approved_at LIMIT 3").all();const results=[];for(const r of rows.results||[])results.push(await sendQueuedNotice(env,r.notice_id,(n,key)=>sendOperationsMail(env,n,key)));return response({ok:true,results},200,origin);
+        }
+        if(url.pathname==="/api/admin/ops/mail-test"&&request.method==="POST"){
+          const body=await jsonBody(request);
+          if(body.confirmed!==true||!validMailTestId(body.id))fail("請確認主購隔離寄信測試及識別碼");
+          return response(await runOwnerMailTest(env,body.id),200,origin);
+        }
+        if(url.pathname==="/api/admin/ops/mail-test"&&request.method==="GET"){
+          await requireOwnerStepUp(request,env);
+          const id=url.searchParams.get("id");if(!validMailTestId(id))fail("測試識別碼無效");
+          return response(await ownerMailTestStatus(env,id),200,origin);
         }
         if(url.pathname==="/api/admin/ops/mail-health"&&request.method==="POST"){
           try{await gmailAccess(env);return response({ok:true,oauth_exchange:'healthy',send_permission:'not_tested',long_term_authorization:'not_verified'},200,origin);}catch(e){return response({ok:false,error:e.code||'GMAIL_UNAVAILABLE'},503,origin);}
