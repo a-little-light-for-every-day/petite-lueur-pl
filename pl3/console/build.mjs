@@ -1,5 +1,18 @@
 import{productionStorefront}from '../production-storefront.js';
 import{build}from'esbuild';import{readFileSync,writeFileSync}from'node:fs';
+// Execute the new owner panel with the same classic JSX transform before emitting the browser bundle.
+const {createRequire}=await import('node:module');
+const require=createRequire(import.meta.url);
+const React=require('react');
+const {renderToStaticMarkup}=require('react-dom/server');
+const {strict:assert}=await import('node:assert');
+const panelBuild=await build({entryPoints:['manual-prepaid.jsx'],bundle:true,platform:'node',format:'cjs',jsx:'transform',external:['react'],write:false});
+const panelModule={exports:{}};
+new Function('require','module','exports',panelBuild.outputFiles[0].text)(require,panelModule,panelModule.exports);
+const panelHtml=renderToStaticMarkup(React.createElement(panelModule.exports.ManualPrepaidPanel,{api:()=>{throw Error('initial render must not perform requests')},refresh:()=>{}}));
+assert.match(panelHtml,/人工已購預收款／實報實銷回填/);
+assert.match(panelHtml,/唯讀預覽及查重/);
+console.log('Owner prepaid panel initial render passed.');
 const r=await build({entryPoints:['app.jsx'],bundle:true,minify:true,format:'iife',target:['es2022'],define:{'process.env.NODE_ENV':'"production"'},write:false,outdir:'dist',legalComments:'eof'});const js=r.outputFiles.find(f=>f.path.endsWith('.js')).text,css=r.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const html='<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Petite Lueur PL｜營運工作台</title><style>'+css+'</style></head><body><div id="root"></div><script src="/operations-app.js" defer></script></body></html>';
 writeFileSync('../operations-bundle.js','// Generated from console/app.jsx. React / Refine CORE license notices retained.\nexport default '+JSON.stringify(js)+';\n');writeFileSync('../operations-html.js','// Generated operations shell.\nexport default '+JSON.stringify(html)+';\n');console.log('Console built:',js.length,'JS bytes,',css.length,'CSS bytes');
