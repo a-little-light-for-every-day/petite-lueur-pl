@@ -216,3 +216,9 @@ test('prepaid preview route is owner guarded and has no commit or mail side effe
  assert.match(ui,/key:preview.key,version:preview.version,command:preview.command/);
  assert.match(ui,/U\(true\)/);
 });
+
+test('historical import detects existing official purchase regardless of hash prefix or shop case',()=>{
+ const s=fixture();s.purchases[0].official_order='#EXAMPLE-ORDER-001';s.purchases[0].shop='example official store';
+ assert.throws(()=>execute(s,historicalCommand()),/同一官方採購/);
+ assert.equal(s.purchases.length,1);assert.equal(s.orders.length,0);
+});
