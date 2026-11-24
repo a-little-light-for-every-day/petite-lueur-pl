@@ -10,7 +10,7 @@ const mock=(send)=>async(url,options)=>url.includes('oauth2.googleapis.com')?new
 
 test('stable RFC Message-ID is deterministic and included in outbound MIME',async()=>{
  const id=await operationsMailMessageId(key);
- assert.match(id,/^plops\\.[0-9a-f]{64}@petitelueur-pl\\.workers\\.dev$/);
+ assert.match(id,/^plops\.[0-9a-f]{64}@petitelueur-pl\.workers\.dev$/);
  assert.equal(id,await operationsMailMessageId(key));
  const sent=await sendOperationsMail(env,notice,key,mock(async(_url,options)=>{
   const base=options.body&&JSON.parse(options.body).raw;
@@ -67,8 +67,8 @@ test('transport diagnostics omit the thrown network message and preserve uncerta
 
 test('notice formatting preserves URLs and approved text in both MIME alternatives with attachments', async()=>{
  const {noticePlainText}=await import('../notice-format.js');
- const text=noticePlainText('## 商品明細\\r\\n- **PL-261113-01** ×2 · NT$170\\r\\n\\r\\n[查單](https://example.com/a?sku=A_B#part)\\r\\n<確認>');
- assert.equal(text,'商品明細\\n・PL-261113-01 ×2 · NT$170\\n\\n查單：https://example.com/a?sku=A_B#part\\n<確認>');
+ const text=noticePlainText('## 商品明細\r\n- **PL-261113-01** ×2 · NT$170\r\n\r\n[查單](https://example.com/a?sku=A_B#part)\r\n<確認>');
+ assert.equal(text,'商品明細\n・PL-261113-01 ×2 · NT$170\n\n查單：https://example.com/a?sku=A_B#part\n<確認>');
  let mime;
  const file={name:'下單證明.txt',mime_type:'text/plain',base64_data:'dGVzdA==',sha256:'proof'};
  const db={prepare:()=>({bind:()=>({first:async()=>file})})};
@@ -76,9 +76,9 @@ test('notice formatting preserves URLs and approved text in both MIME alternativ
   mime=Buffer.from(JSON.parse(options.body).raw,'base64url').toString();
   return new Response(JSON.stringify({id:'test-message'}));
  }));
- assert.match(mime,/multipart\\/mixed/);
- assert.match(mime,/multipart\\/alternative/);
- const decoded=Array.from(mime.matchAll(/Content-Transfer-Encoding: base64\\r\\n\\r\\n([\\s\\S]+?)\\r\\n--/g),m=>Buffer.from(m[1],'base64').toString());
+ assert.match(mime,/multipart\/mixed/);
+ assert.match(mime,/multipart\/alternative/);
+ const decoded=Array.from(mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([\s\S]+?)\r\n--/g),m=>Buffer.from(m[1],'base64').toString());
  assert.equal(decoded[0],text);
  assert.match(decoded[1],/&lt;確認&gt;/);
  assert.match(mime,/Content-Disposition: attachment/);
