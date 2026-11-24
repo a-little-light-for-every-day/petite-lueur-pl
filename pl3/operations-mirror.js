@@ -43,3 +43,34 @@ export async function drainOperationsMirror(env,{limit=2,transport=fetch}={}){
   await env.DB.prepare("UPDATE pl_ops_sync_deliveries SET status=?,delivered_hash=CASE WHEN ?='delivered' THEN ? ELSE delivered_hash END,remote_id=COALESCE(?,remote_id),remote_revision=COALESCE(?,remote_revision),error_code=?,lease_until=NULL,next_retry_at=?,updated_at=CURRENT_TIMESTAMP WHERE record_id=? AND destination=? AND projection_hash=? AND status='processing' AND lease_until=?").bind(status,status,d.hash,ack?.remote_id||null,ack?.remote_revision||null,error,status==='retry'?new Date(Date.now()+60000).toISOString():null,d.record_id,dst,d.hash,lease).run();results.push({record_id:d.record_id,destination:dst,status,error_code:error});
  }}return{ok:true,handled,results};
 }
+
+export async function reviewOperationsConflict(env,body,{transport=fetch}={}){
+ if(!operationsMirrorEnabled(env))return {ok:false,error:'OPS_REVIEW_DISABLED'};
+ if(!body||typeof body.record_id!=='string'||body.record_id.length>120||!['review','resolve'].includes(body.action))return {ok:false,error:'OPS_REVIEW_INVALID'};
+ const url=new URL(env.PL3_FORMAL_SHEETS_WEBHOOK_URL);
+ if(url.protocol!=='https:'||url.hostname!=='script.google.com'||!/^\/macros\/s\/[^/]+\/exec$/.test(url.pathname))return {ok:false,error:'OPS_REVIEW_DESTINATION_INVALID'};
+ const {docs,version}=await documents(env);
+ const d=docs.find(x=>x.record_id===body.record_id&&x.kind==='order');
+ const row=await env.DB.prepare("SELECT * FROM pl_ops_sync_deliveries WHERE record_id=? AND destination='notion' AND status='conflict'").bind(body.record_id).first();
+ if(!d||!row)return {ok:false,error:'OPS_REVIEW_CONFLICT_MISSING'};
+ const resolving=body.action==='resolve';
+ if(resolving&&(body.confirmed!==true||body.projection_hash!==d.hash||!Array.isArray(body.approved_fields)||body.approved_fields.length>50||!body.fingerprint||!body.remote_revision||!body.remote_id))return {ok:false,error:'OPS_REVIEW_STALE_OR_UNAPPROVED'};
+ const payload={protocol:'pl3-operations-v1',event_id:'ops-review:'+d.kind+':'+d.hash,action:body.action,record_id:d.record_id,destination:'notion',version,issued_at:new Date().toISOString(),projection:d,expected_remote_id:row.remote_id||d.source_id||null,expected_remote_revision:row.remote_revision||d.source_revision||null,...(resolving?{review_fingerprint:body.fingerprint,review_revision:body.remote_revision,review_remote_id:body.remote_id,approved_fields:body.approved_fields,confirmed:true}:{})};
+ let result;
+ try{
+  const raw=canonical(payload);
+  if(raw.length>180000)return {ok:false,error:'OPS_REVIEW_PAYLOAD_LIMIT'};
+  const r=await transport(url.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({body:raw,signature:await sign(env.PL3_FORMAL_SYNC_SECRET,raw)}),redirect:'follow',signal:AbortSignal.timeout(45000)});
+  if(!r.ok)throw Error('receiver');
+  result=await r.json();
+ }catch(e){return {ok:false,error:resolving?'OPS_REVIEW_WRITE_UNCERTAIN':'OPS_REVIEW_TRANSPORT_UNAVAILABLE'};}
+ if(!result.ok)return {ok:false,error:/^OPS_[A-Z_]+$/.test(result.error_code||'')?result.error_code:'OPS_REVIEW_RECEIVER_NOT_READY'};
+ if(result.action!==body.action||result.record_id!==d.record_id||result.projection_hash!==d.hash)return {ok:false,error:'OPS_REVIEW_INVALID_ACK'};
+ if(!resolving)return {...result,source_version:version};
+ if(!result.verified||result.ack_event_id!=='ops:'+d.kind+':'+d.hash||result.destination!=='notion'||result.remote_id!==body.remote_id||!result.remote_revision)return {ok:false,error:'OPS_REVIEW_INVALID_ACK'};
+ const latest=await documents(env);
+ if(latest.docs.find(x=>x.record_id===d.record_id)?.hash!==d.hash)return {ok:false,error:'OPS_REVIEW_SOURCE_CHANGED_AFTER_WRITE'};
+ const updated=await env.DB.prepare("UPDATE pl_ops_sync_deliveries SET status='delivered',projection_hash=?,delivered_hash=?,remote_id=?,remote_revision=?,error_code=NULL,next_retry_at=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE record_id=? AND destination='notion' AND status='conflict' AND projection_hash=? AND COALESCE(remote_revision,'')=?").bind(d.hash,d.hash,result.remote_id,result.remote_revision,d.record_id,row.projection_hash,row.remote_revision||'').run();
+ if(updated.meta?.changes!==1)return {ok:false,error:'OPS_REVIEW_ACK_RACE'};
+ return {...result,source_version:latest.version};
+}
