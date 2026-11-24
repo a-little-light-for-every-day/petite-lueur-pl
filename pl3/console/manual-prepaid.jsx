@@ -1,4 +1,4 @@
-import{useState}from'react';
+import React,{useState}from'react';
 const template={order_id:'',email:'',customer_name:'',source_order_url:'',source_revision:'',purchase_id:'',shop:'',official_order:'',expected_original_amount:0,expected_purchase_items:0,expected_official_quantity:0,official_manifest:{japan_shipping_jpy:0,items:[]},items:[],existing_line_mappings:[],customer_japan_shipping_jpy:0,receipt:{kind:'bank_confirmed',amount_twd:0,bank_last5:'',received_at:'',transaction_id:'',evidence:''},evidence:'',purchase_evidence:''};
 export function ManualPrepaidPanel({api,refresh}){
  const [raw,R]=useState(''),[preview,P]=useState(null),[busy,B]=useState(false),[msg,M]=useState(''),[uncertain,U]=useState(false),[confirmed,C]=useState(false),[saved,S]=useState(null);
