@@ -477,6 +477,13 @@ export default {
         if(url.pathname==="/api/admin/ops/import"&&request.method==="POST"){
           const raw=await request.text();if(raw.length>1000000)fail("Import too large",413);let data;try{data=JSON.parse(raw);}catch{fail("Invalid JSON");}return response(await importOperations(data,actor,env),200,origin);
         }
+        if(url.pathname==="/api/admin/ops/manual-prepaid-preview"&&request.method==="POST"){
+          const body=await jsonBody(request);
+          if(body.command?.type!=='manual_prepaid_backfill'||body.command.confirmed!==true||!/^prepaid:[a-f0-9-]{36}$/.test(body.key||''))fail("人工預收預覽資料不完整");
+          const current=await loadOperations(env);
+          const {result}=applyOperation(current.state,body.command,{id:body.key});
+          return response({ok:true,preview:true,version:current.version,result},200,origin);
+        }
         if(url.pathname==="/api/admin/ops/command"&&request.method==="POST"){
           const body=await jsonBody(request);
           await requireOwnerStepUp(request,env,stepUpScopeForOperationsCommand(body.command?.type));

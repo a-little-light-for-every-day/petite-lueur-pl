@@ -187,3 +187,38 @@ test('historical evidence mirror import is idempotent through D1 and cannot crea
  assert.equal((await loadOperations(env)).version,1);
  env.db.close();
 });
+
+test('preview against current D1 state is read-only; subsequent atomic submit with the same key matches the preview',async()=>{
+ const env=sqlEnv();await installOperations(env);
+ const initial=fixture();initial.purchases=[];
+ env.db.prepare("UPDATE pl_ops_state SET document_json=? WHERE id='main'").run(JSON.stringify(initial));
+ const key='prepaid:12345678-1234-4234-8234-123456789abc',command=historicalCommand(),current=await loadOperations(env);
+ const preview=applyOperation(current.state,command,{id:key});
+ assert.equal(preview.result.deposit_twd,1200);
+ assert.equal(preview.result.card_charge_added_twd,0);
+ assert.equal(preview.result.notices_created,0);
+ assert.equal((await loadOperations(env)).version,current.version);
+ assert.equal((await loadOperations(env)).state.orders.length,0);
+ const saved=await executeOperation({key,version:current.version,command},'owner',env);
+ assert.deepEqual(saved.result,preview.result);
+ assert.equal((await loadOperations(env)).state.receipts.length,1);
+ env.db.close();
+});
+test('prepaid preview route is owner guarded and has no commit or mail side effects; UI uses stable preview key/version',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync(new URL('../worker-api-candidate.js',import.meta.url),'utf8');
+ const route=source.slice(source.indexOf('if(url.pathname==="/api/admin/ops/manual-prepaid-preview"'),source.indexOf('if(url.pathname==="/api/admin/ops/command"'));
+ assert.match(route,/loadOperations\(env\)/);
+ assert.match(route,/applyOperation\(current.state,body.command/);
+ assert.doesNotMatch(route,/executeOperation|sendQueuedNotice/);
+ assert.match(source,/if\(\(request.method==="POST"&&!\["\/api\/admin\/ops\/mail-health","\/api\/admin\/ops\/command"\].includes\(url.pathname\)\)/);
+ const ui=readFileSync(new URL('../console/manual-prepaid.jsx',import.meta.url),'utf8');
+ assert.match(ui,/key:preview.key,version:preview.version,command:preview.command/);
+ assert.match(ui,/U\(true\)/);
+});
+
+test('historical import detects existing official purchase regardless of hash prefix or shop case',()=>{
+ const s=fixture();s.purchases[0].official_order='#EXAMPLE-ORDER-001';s.purchases[0].shop='example official store';
+ assert.throws(()=>execute(s,historicalCommand()),/同一官方採購/);
+ assert.equal(s.purchases.length,1);assert.equal(s.orders.length,0);
+});
