@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {readyAvailable,READY_LOCATIONS} from '../ready-inventory.js';
-const defaults={name:'',variant:'',sku:'',official_order_id:'',source_url:'',image_url:'',location:'purchased_preorder',quantity:1,price_twd:0,shipping_units:1,official_image:false,approved:false,published:false,evidence:''};
+const defaults={name:'',variant:'',sku:'',official_order_id:'',source_url:'',image_url:'',location:'purchased_preorder',quantity:1,price_twd:0,shipping_units:1,notion_page_id:'',notion_revision:'',official_image:false,approved:false,published:false,evidence:''};
 const labels={taiwan_stock:'台灣現貨',japan_stock:'日本倉庫現貨',purchased_preorder:'已預購・待官方出貨'};
 export function ReadyInventoryDesk({state,run}){
  const [editing,E]=useState(null),[form,F]=useState(defaults),[busy,B]=useState(false),[error,X]=useState(''),[message,M]=useState('');
@@ -22,7 +22,7 @@ export function ReadyInventoryDesk({state,run}){
   {claims.filter(x=>x.status==='held').map(claim=>{const order=state.orders.find(x=>x.id===claim.order_id),stock=stocks.find(x=>x.id===claim.stock_id);return <article className="record" key={claim.id}><b>{stock?.name||claim.stock_id} ×{claim.quantity}</b><p>{claim.order_id} · {order?.email}</p><p className="note">主購核實後，至「訂單與顧客」審核承接；取消則釋出原本保留的數量。</p><button className="secondary" onClick={async()=>{const reason=window.prompt('請輸入取消認領與釋出庫存的原因');if(!reason?.trim())return;try{await run({type:'ready_claim_release',order_id:claim.order_id,reason,confirmed:true})}catch(err){X(err.message)}}}>取消認領並釋出庫存</button></article>})}
   {editing&&<div className="shade"><section className="modal" role="dialog" aria-modal="true" aria-label="備貨庫存編輯"><header><h2>{editing==='new'?'新增已購備貨':'編輯已購備貨'}</h2><button className="quiet" onClick={()=>E(null)}>關閉 ✕</button></header>
    <form onSubmit={save}><div className="formgrid">
-    {[["name","商品名稱"],["variant","款式／規格"],["sku","官方貨號"],["official_order_id","原官方訂單編號"],["source_url","官方商品來源網址"],["image_url","官方原圖網址"],["evidence","官方購入與可售數量核對依據"]].map(([k,label])=><label className="field" key={k}><span>{label}</span><input value={form[k]||''} required={!['variant','image_url'].includes(k)} onChange={e=>set(k,e.target.value)}/></label>)}
+    {[["name","商品名稱"],["variant","款式／規格"],["sku","官方貨號"],["official_order_id","原官方訂單編號"],["source_url","官方商品來源網址"],["image_url","官方原圖網址"],["evidence","官方購入與可售數量核對依據"],["notion_page_id","既有 Notion 商品頁 ID（選填）"],["notion_revision","Notion 商品最後更新 ISO 時間（選填）"]].map(([k,label])=><label className="field" key={k}><span>{label}</span><input value={form[k]||''} required={!['variant','image_url','notion_page_id','notion_revision'].includes(k)} onChange={e=>set(k,e.target.value)}/></label>)}
     <label className="field"><span>商品所在地</span><select value={form.location} onChange={e=>set('location',e.target.value)}>{READY_LOCATIONS.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>
     {[["quantity","PL 備貨總數（不得包含自留、已售）"],["price_twd","台幣售價（台灣現貨含國際運費）"],["shipping_units","國際運費份數（待實算可留空）"]].map(([k,label])=><label className="field" key={k}><span>{label}</span><input type="number" min={k==='quantity'?0:1} value={form[k]??''} onChange={e=>set(k,e.target.value)}/></label>)}
    </div>

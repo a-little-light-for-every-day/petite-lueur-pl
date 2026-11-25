@@ -1304,6 +1304,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <button class="plModeTab" data-mode="news" type="button" role="tab" aria-selected="false" onclick="setStoreMode('news')">✦ 日本新品情報</button>
         <button class="plModeTab" data-mode="inquiry" type="button" role="tab" aria-selected="false" onclick="setStoreMode('inquiry')">♡ 代購委託</button>
         <button class="plModeTab" data-mode="formal" type="button" role="tab" aria-selected="false" onclick="setStoreMode('formal')">正式商店</button>
+        <button class="plModeTab" data-mode="ready-tw" type="button" role="tab" aria-selected="false" onclick="setStoreMode('ready-tw')">✦ 台灣現貨</button>
+        <button class="plModeTab" data-mode="ready-ordered" type="button" role="tab" aria-selected="false" onclick="setStoreMode('ready-ordered')">✦ 已預購認領</button>
       </div>
       <div id="plModeHint" class="plModeHint">點選來源可查看官方商品照片；代購可行性確認前不收款。</div>
       <div id="plSplitEntry" class="plSplitEntry" aria-live="polite">
@@ -1983,7 +1985,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   let wishIntent='request';
   function storeMode(p){return ['news','inquiry','formal'].includes(p&&p.displayMode)?p.displayMode:'inquiry'}
   function setStoreMode(mode){
-    activeMode=['news','inquiry','formal'].includes(mode)?mode:'all';
+    const previousMode=activeMode;activeMode=['news','inquiry','formal','ready-tw','ready-ordered'].includes(mode)?mode:'all';
+    if(previousMode!==activeMode){activeCampaign='全部';activeType='全部';activeKind='全部';plCatalogSelectedKey='';}
     const inquiry=activeMode==='inquiry';
     const shop=$('shop');if(shop){shop.classList.toggle('plInquiryActive',inquiry);shop.classList.toggle('plNewsActive',activeMode==='news');}
     document.querySelectorAll('.plModeTab').forEach(btn=>{
@@ -1991,15 +1994,17 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       btn.classList.toggle('active',active);btn.setAttribute('aria-selected',active?'true':'false');
     });
     const headings={all:['JAPAN MERCH','日本周邊情報','官方新品消息、代購委託與正式販售商品，清楚分開。'],news:['JAPAN NEWS','日本新品情報','日本周邊新消息'],inquiry:['JAPAN REQUEST','♡ 日本商品代購詢價','找到喜歡的日本商品了嗎？貼上官方網址，讓 PL 確認採購與報價。'],formal:['PL FORMAL SHOP','正式商店','僅開放經 PL 確認可受理的商品，依各商品規則送出訂購申請。']};
+    headings['ready-tw']=['READY STOCK','台灣現貨','已在台灣的商品；售價含國際運費，台灣配送另計。'];headings['ready-ordered']=['PURCHASED STOCK','已預購認領','PL 已購入的商品；待官方出貨或日本倉庫入庫，二補另計。'];
     const heading=headings[activeMode];
     if($('plShopEyebrow'))$('plShopEyebrow').textContent=heading[0];
     if($('plShopPageTitle'))$('plShopPageTitle').textContent=heading[1];
     if($('plShopPageDescription'))$('plShopPageDescription').textContent=heading[2];
     const hints={all:'請先查看商品資訊；詢價及訂購申請是不同的流程。',news:'',inquiry:'先送出詢價，PL 確認後才會提供正式報價；無需先付款。',formal:'正式商店僅提供已確認可申請的商品；成立與付款仍以後續通知為準。'};
+    hints['ready-tw']='現貨認領後待主購確認；一次收款，不再收二補。';hints['ready-ordered']='依實際剩餘庫存認領；後續海外及國際運費於二補結算。';
     if($('plModeHint'))$('plModeHint').textContent=hints[activeMode];
     if(inquiry){ if($('loadMsg'))$('loadMsg').classList.add('hidden');return; }
-    if(plCatalogInitFinished && !plCatalogBootStarted && (activeMode==='formal'||activeMode==='all')) plStartCatalogLoad();
-    if(activeMode==='formal' && plCatalogInitFinished && plCatalogLoaded) plScheduleBackgroundRefresh(350);
+    if(plCatalogInitFinished && !plCatalogBootStarted && (['formal','all','ready-tw','ready-ordered'].includes(activeMode))) plStartCatalogLoad();
+    if(['formal','ready-tw','ready-ordered'].includes(activeMode) && plCatalogInitFinished && plCatalogLoaded) plScheduleBackgroundRefresh(350);
     if(activeMode==='news'){if(plRefreshScheduled){clearTimeout(plRefreshHandle);plRefreshScheduled=false;}if($('loadMsg'))$('loadMsg').classList.add('hidden');plRenderNewsArticles();return;}
     if(!plCatalogLoaded && $('loadMsg')) $('loadMsg').classList.remove('hidden');
     renderBrowseFilters();renderProducts();
@@ -2516,6 +2521,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     host.appendChild(grid);
   }
   function plIsNewsView(){return activeMode==='news'}
+  function plReadyModeMatch(p,mode){const ready=String(p?.readyLocation||'');if(mode==='ready-tw')return ready==='taiwan_stock';if(mode==='ready-ordered')return ready==='japan_stock'||ready==='purchased_preorder';if(mode==='formal')return !ready&&storeMode(p)==='formal';return mode==='all'||(mode!=='news'&&storeMode(p)===mode);}
   function plCatalogBaseProducts(){
     const q=String(($('searchInput')||{}).value||'').trim().toLowerCase();
     return storeSortProducts(products.filter(p=>{
@@ -2528,7 +2534,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       const text=String((p.title||'')+' '+(p.code||'')+' '+(p.campaignName||'')+' '+(p.productType||'')).toLowerCase();
       const kindMatch=activeKind==='全部'||(activeKind==='現地代購'?isOnsite(p):(!isOnsite(p)&&p.kind===activeKind));
       return kindMatch
-        &&(activeMode==='all'||(activeMode==='news'?false:storeMode(p)===activeMode))
+        &&plReadyModeMatch(p,activeMode)
         &&(activeCampaign==='全部'||campaignLabel(p)===activeCampaign)
         &&(!q||text.includes(q));
     }));
@@ -2544,7 +2550,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   }
   function renderBrowseFilters(){
     if(activeMode==='inquiry'||activeMode==='news')return; // news and inquiry have no shop filters
-    const eligibleProducts=products.filter(p=>plPublicCampaignOpen(p)&&(activeMode==='news'?plIsApprovedNewsProduct(p):activeMode==='formal'?storeMode(p)==='formal':true));
+    const eligibleProducts=products.filter(p=>plPublicCampaignOpen(p)&&plReadyModeMatch(p,activeMode));
     const campaignValues=['全部',...Array.from(new Set(eligibleProducts.map(campaignLabel).filter(Boolean)))];
     if(activeCampaign!=='全部'&&!campaignValues.includes(activeCampaign))activeCampaign='全部';
     const groups=plCatalogBaseGroups();
@@ -3311,6 +3317,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
           <div class="price">${money(p.price)}</div>
           <button class="quickAddBtn ${selected>0?'selected':''}" type="button" onclick="quickAddFromCard('${esc(p.id)}',event)">${esc(quickLabel)}</button>
         </div>
+        ${p.readyLocation?`<div class="selectionAvailability">剩餘 ${Number(p.stockRemaining)||0} 件${p.readyLocation==='taiwan_stock'?'｜已含國際運費':'｜二補另計'}</div>`:''}
         ${isOnsite(p)&&Number.isFinite(Number(p.remaining))?`<div class="onsiteStock">現地目前可接：${Number(p.remaining)} 件</div>`:''}
         ${isSelection(p)?`<div class="selectionAvailability">${Number(p.stockRemaining||0)>0?`現貨 ${Number(p.stockRemaining)} 件`:''}${Number(p.stockRemaining||0)>0&&p.preorderEnabled?'｜':''}${p.preorderEnabled?`可預購${p.selectionWait?`・${esc(p.selectionWait)}`:''}`:''}</div>`:''}
         <button class="cardDetailLink" type="button" onclick="event.stopPropagation();openProductDetail('${esc(p.id)}')">查看商品詳情 →</button>
@@ -3340,6 +3347,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
   // v9.20：PL 國際運費份數。手動值永遠優先；未設定時依商品類型／名稱自動判定。
   function shippingShares(p){
+    if(p?.readyLocation==='taiwan_stock')return 0;if(p?.readyLocation&&p.shippingPending)return null;
     const manual=Number(p&&p.shippingShares||0);
     if(manual>0)return manual;
     const type=String(p&&p.productType||'').trim();
@@ -3426,7 +3434,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <div class="detailRow"><div class="detailLabel">商品類型</div><div class="detailValue">${esc(inferProductType(p))}</div></div>
         <div class="detailRow"><div class="detailLabel">台幣訂購價</div><div class="detailValue">${money(p.price)}${plEffectiveRateHtml(p)}</div></div>
         ${!isSelection(p)&&Number(p.priceJpy||0)>0?`<div class="detailRow"><div class="detailLabel">日本售價</div><div class="detailValue">¥${Math.round(Number(p.priceJpy)).toLocaleString('ja-JP')}</div></div>`:''}
-        ${!isSelection(p)?`<div class="detailRow"><div class="detailLabel">國際運費換算</div><div class="detailValue">${shares == null ? '待確認（依實際入庫包裝核定）' : shares + ' 份'}</div></div>`:''}
+        ${p.readyLocation==='taiwan_stock'?`<div class="detailRow"><div class="detailLabel">國際運費</div><div class="detailValue">已含在售價，不再收二補</div></div>`:!isSelection(p)?`<div class="detailRow"><div class="detailLabel">國際運費換算</div><div class="detailValue">${shares == null ? '待確認（依實際入庫包裝核定）' : shares + ' 份'}</div></div>`:''}
         ${!isSelection(p)&&rate?`<div class="detailRow"><div class="detailLabel">${isOnsite(p)?'現地代購換算':'商品款換算'}</div><div class="detailValue">單件 ¥${Math.round(Number(p.priceJpy)).toLocaleString('ja-JP')} × ${rate.toFixed(2)}，無條件進位至 NT$5<small>${isOnsite(p)?'此倍率由本次日本現地代購團次統一設定。':'依單件商品的官方日圓售價分級，不是依商品尺寸或重量。'}</small></div></div>`:''}
         ${isOnsite(p)?`<div class="detailRow"><div class="detailLabel">現地可接</div><div class="detailValue">${Number.isFinite(Number(p.remaining))?`目前剩 ${Number(p.remaining)} 件`:`以主購現場確認為準`}<small>送出訂購申請不代表已成功購得；以主購現場實際拿到商品為準。</small></div></div>`:''}
         ${p.preorderDeadline?`<div class="detailRow"><div class="detailLabel">PL 收單截止</div><div class="detailValue">${esc(p.preorderDeadlineLabel||deadlineDisplayTaiwan(p.preorderDeadline))}</div></div>`:''}
@@ -3438,7 +3446,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         ${p.bonusText?`<div class="detailRow"><div class="detailLabel">特典／滿額禮</div><div class="detailValue">${esc(p.bonusText)}<small>依官方實際配發為準。</small></div></div>`:''}
       </div>
       ${note?`<div class="detailDesc">${esc(note)}</div>`:''}
-      <div class="detailNote">${isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
+      <div class="detailNote">${p.readyLocation==='taiwan_stock'?'台灣現貨售價已包含國際運費，不再收二補。台灣配送費另計；送出後待主購確認及付款通知。':p.readyLocation?'PL 已購入的商品，認領數量依剩餘庫存；後續海外與國際運費於二補實際結算。':isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
       ${!exactVariantSources&&p.sourceUrl?`<a class="detailLink" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${/\/title\//.test(String(p.sourceUrl))?'查看官方作品商品總覽 ↗':'查看官方商品頁 ↗'}</a>`:''}
       <div class="detailPurchase">
         ${selectors?`<div class="detailSelectors">${selectors}</div>`:''}
@@ -3510,7 +3518,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     if(p.remaining===null||p.remaining===undefined||p.remaining==='')return maxFor(p);
     const r=Number(p.remaining);return Number.isFinite(r)?Math.max(0,r):maxFor(p)
   }
-  function maxFor(p){if(isSelection(p)){if(p.remaining===null||p.remaining===undefined)return 99;return Math.max(0,Number(p.remaining||0))}const plCap=Number(p.selectionPreorderLimit||0),onsite=Number(p.onsiteCapacity||0);if(onsite>0&&plCap>0)return Math.min(onsite,plCap);return onsite>0?onsite:(plCap>0?plCap:99)}
+  function maxFor(p){if(p?.readyLocation)return Math.max(0,Number(p.stockRemaining)||0);if(isSelection(p)){if(p.remaining===null||p.remaining===undefined)return 99;return Math.max(0,Number(p.remaining||0))}const plCap=Number(p.selectionPreorderLimit||0),onsite=Number(p.onsiteCapacity||0);if(onsite>0&&plCap>0)return Math.min(onsite,plCap);return onsite>0?onsite:(plCap>0?plCap:99)}
   function limitText(p){if(isOnsite(p)){const n=Number(p&&p.onsiteCapacity||0);return n>0?`現地可接共 ${n} 件`:'以現場庫存為準'}const cap=Number(p&&p.selectionPreorderLimit||0);return cap>0?`本團最多 ${cap} 件`:'PL 未設定接單上限'}
   function variantQtyInCart(productId,variantLabel,excludeIndex){return cart.filter((x,idx)=>idx!==excludeIndex&&String(x.productId)===String(productId)&&String(x.variantLabel||'')===String(variantLabel||'')).reduce((s,x)=>s+Number(x.quantity||0),0)}
   function qtyStep(id,delta){const p=productById(id),el=qtyInput(id);if(!p||!el)return;let n=Math.max(1,Math.floor(Number(el.value||1))+delta);const max=maxFor(p);if(perVariantLimit(p))n=Math.min(n,max);else n=Math.min(n,Math.max(1,max-currentInCart(id)));el.value=n}
@@ -3692,6 +3700,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     if(hasSelection&&!hasJapan)feeNote='此單為飾品選物：不計日本境內與國際運費，後續僅依實際情況收取台灣配送／包材費。';
     else if(hasSelection&&hasJapan)feeNote='此單同時含飾品選物與日本代購：飾品選物不計日本境內／國際運費；日本代購的日本境內運費依同筆官方訂單實際購入商品件數分攤（含 PL 自購），國際運費／稅費依份數分攤。';
     else feeNote='日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；國際運費與可能稅費依商品份數分攤；包材與台灣配送依實際費用於二補通知。';
+    const readyLines=cart.filter(x=>productById(x.productId)?.readyLocation==='taiwan_stock');if(readyLines.length===cart.length)feeNote='台灣現貨已含國際運費，不再收二補；台灣配送費另計。';else if(readyLines.length)feeNote='台灣現貨部分已含國際運費，不再收二補；其他預購商品依各自規則結算，台灣配送費另計。';
     $('cartSummary').innerHTML=`<div class="sumrow"><span>商品件數</span><b>${count} 件</b></div><div class="sumrow total"><span></span><b>${money(subtotal)}</b></div><div class="meta">${onsite?'此單含日本現地代購：送出後以主購現場實際購得為準；購得後再依流程通知付款。':'此步驟是送出訂購申請，主購確認商品與金額後才會付款通知；付款核對完成才正式成立。'}<br>${feeNote}</div>${subtotal>orderMaxTwd?`<div class="statusMsg bad">已超過單筆上限，請拆單。</div>`:''}`;
   }
   function removeLine(i){cart.splice(i,1);saveCart();renderCart();renderProducts()}

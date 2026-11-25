@@ -1,5 +1,6 @@
 import{loadOperations,installOperations,entityKinds}from'./operations-store.js';
 import{newOperations}from'./operations-domain.js';
+import{isReadyCampaign,readyAvailable}from'./ready-inventory.js';
 const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const comparable=s=>{const x=structuredClone(s);for(const k of entityKinds)x[k].sort((a,b)=>a.id.localeCompare(b.id));return canonical(x)};
 const fail=m=>{throw Object.assign(Error(m),{status:400})};
@@ -9,7 +10,9 @@ export async function validateOperationsBackup(file){
  if(file?.format!=='pl-operations-backup-v2'||!file.payload||file.sha256!==await sha(JSON.stringify(file.payload)))fail('備份格式或SHA-256校驗不符');const p=structuredClone(file.payload),s=p.state;
  if(!Number.isSafeInteger(p.version)||p.version<0||!s||!s.config||!Array.isArray(s.history))fail('備份版本或營運設定無效');
  for(const kind of entityKinds){s[kind]=s[kind]||[];if(!Array.isArray(s[kind])||s[kind].length>20000||s[kind].some(x=>typeof x.id!=='string'||!x.id||x.id.length>512)||new Set(s[kind].map(x=>x.id)).size!==s[kind].length)fail('備份含重複或無效實體：'+kind);}
- for(const o of s.orders)if(!Array.isArray(o.items)||!s.groups.some(g=>g.id===o.group_id))fail('客單明細或團次關聯不完整');
+ for(const o of s.orders)if(!Array.isArray(o.items)||!(s.groups.some(g=>g.id===o.group_id)||o.ready_inventory===true&&isReadyCampaign(o.group_id)))fail('客單明細或團次關聯不完整');
+ for(const c of s.ready_claims){const o=s.orders.find(x=>x.id===c.order_id),stock=s.ready_stock.find(x=>x.id===c.stock_id);if(!o?.ready_inventory||!stock||!o.items.some(l=>l.id===c.item_id&&l.quantity===c.quantity)||!['held','confirmed','released'].includes(c.status))fail('認領庫存關聯無效');}
+ for(const x of s.ready_stock)if(!Number.isSafeInteger(x.quantity)||x.quantity<0||s.ready_claims.filter(c=>c.stock_id===x.id&&['held','confirmed'].includes(c.status)).reduce((n,c)=>n+c.quantity,0)>x.quantity)fail('認領數量超過備貨');
  for(const b of s.invoices)if(!s.orders.some(o=>o.id===b.order_id)||!(b.amount_twd===null||Number.isSafeInteger(b.amount_twd)&&b.amount_twd>=0))fail('帳款資料無效');
  for(const r of s.receipts){if(!Number.isSafeInteger(r.amount_twd)||r.amount_twd<=0)fail('收款資料無效');const used=s.allocations.filter(a=>a.receipt_id===r.id&&!a.reversed_at).reduce((n,a)=>n+a.amount_twd,0)+s.refunds.filter(f=>f.receipt_id===r.id).reduce((n,f)=>n+f.amount_twd,0);if(used>r.amount_twd)fail('款項分配及退款超過實收');}
  for(const a of s.allocations)if(!s.receipts.some(r=>r.id===a.receipt_id)||!s.invoices.some(b=>b.id===a.invoice_id)||!Number.isSafeInteger(a.amount_twd)||a.amount_twd<=0)fail('款項分配關聯無效');

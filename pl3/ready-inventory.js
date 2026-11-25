@@ -27,10 +27,15 @@ export function applyReadyOperation(s,c,{id,now}){
   if(c.shipping_units!==null&&(!Number.isSafeInteger(c.shipping_units)||c.shipping_units<=0))fail('運費份數無效');
   if(c.published===true&&(!c.official_image||!c.approved))fail('未核准的商品及圖片不能公開');
   const prior=s.ready_stock.find(x=>x.id===c.id),taken=prior?prior.quantity-readyAvailable(s,prior):0;
+  const notionId=clean(c.notion_page_id,36).replace(/-/g,''),notionRevision=clean(c.notion_revision,64);
+  if(notionId&&(!/^[a-f0-9]{32}$/i.test(notionId)||!Number.isFinite(Date.parse(notionRevision))))fail('既有 Notion 商品需完整頁面 ID 與核對版本');
+  if(!notionId&&notionRevision)fail('Notion 版本缺少頁面 ID');
+  if(prior?.notion_page_id&&prior.notion_page_id!==notionId)fail('不可更換已綁定 Notion 商品',409);
+  if(notionId&&s.ready_stock.some(x=>x.id!==prior?.id&&x.notion_page_id===notionId))fail('Notion 商品已對應其他庫存',409);
   if(prior&&taken>0&&(prior.location!==c.location||prior.sku!==clean(c.sku)||prior.official_order_id!==clean(c.official_order_id)))fail('已有認領的庫存不可更換所在地或原採購識別碼',409);
   if(c.quantity<taken)fail('已保留或已售數量不可被庫存調整覆蓋',409);
   if(!prior&&s.ready_stock.some(x=>x.official_order_id===clean(c.official_order_id)&&x.sku===clean(c.sku)&&x.variant===clean(c.variant)))fail('相同採購／貨號／規格已存在，請編輯原庫存',409);
-  const item={id:prior?.id||id,name:clean(c.name),variant:clean(c.variant),sku:clean(c.sku),official_order_id:clean(c.official_order_id),source_url:clean(c.source_url,2000),image_url:clean(c.image_url,2000),official_image:c.official_image===true,location:c.location,quantity:c.quantity,price_twd:c.price_twd,shipping_units:c.shipping_units,approved:c.approved===true,published:c.published===true,evidence:clean(c.evidence,2000),updated_at:now};
+  const item={id:prior?.id||id,name:clean(c.name),variant:clean(c.variant),sku:clean(c.sku),official_order_id:clean(c.official_order_id),source_url:clean(c.source_url,2000),image_url:clean(c.image_url,2000),official_image:c.official_image===true,location:c.location,quantity:c.quantity,price_twd:c.price_twd,shipping_units:c.shipping_units,approved:c.approved===true,published:c.published===true,evidence:clean(c.evidence,2000),notion_page_id:notionId||null,notion_revision:notionRevision||null,updated_at:now};
   if(prior)Object.assign(prior,item);else s.ready_stock.push(item);
   return {stock_id:item.id,available:readyAvailable(s,item)};
  }

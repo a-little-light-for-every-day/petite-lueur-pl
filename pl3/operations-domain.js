@@ -126,6 +126,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
  const s=structuredClone(original);must(c&&typeof c.type==='string','操作類型不完整');let result={};const changed=[];
  if(c.type.startsWith('service_'))return applyService(s,c,{id,now},applyOperation);
  if(c.type.startsWith('benefit_'))return applyBenefit(s,c,{id,now});
+ if(c.type==='ready_claim_release')return applyOperation(original,{...c,type:'order_cancel'},{id,now});
  if(c.type.startsWith('ready_')){result=applyReadyOperation(s,c,{id,now});s.history.push({id,type:c.type,at:now,changed:[result.stock_id||result.order_id]});return{state:s,result};}
  switch(c.type){
  case 'stock_lot_record':{
@@ -244,7 +245,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   s.products=s.products||[];if(prior)Object.assign(prior,p);else s.products.push(p);result={product_id:pid};break;
  }
  case 'order_group':{
-  const o=order(s,c.order_id);must(c.confirmed&&text(c.evidence),'請確認團次歸屬及依據');must(s.groups.some(g=>g.id===c.group_id),'找不到團次');if(o.group_id!==c.group_id){const cap=groupCapacityLimit(s,c.group_id);must(cap===null||occupiedGroupQuantity(s,c.group_id)+(o.items||[]).reduce((n,x)=>n+x.quantity,0)<=cap,'目標團次剩餘承接名額不足',409);must(!productCapacityExceeded(s,c.group_id,o.items),'商品剩餘認領名額不足',409);}o.group_id=c.group_id;o.group_evidence=text(c.evidence,2000);result={order_id:o.id};break;
+  const o=order(s,c.order_id);must(!o.ready_inventory,'現貨認領不得改掛一般預購團',409);must(c.confirmed&&text(c.evidence),'請確認團次歸屬及依據');must(s.groups.some(g=>g.id===c.group_id),'找不到團次');if(o.group_id!==c.group_id){const cap=groupCapacityLimit(s,c.group_id);must(cap===null||occupiedGroupQuantity(s,c.group_id)+(o.items||[]).reduce((n,x)=>n+x.quantity,0)<=cap,'目標團次剩餘承接名額不足',409);must(!productCapacityExceeded(s,c.group_id,o.items),'商品剩餘認領名額不足',409);}o.group_id=c.group_id;o.group_evidence=text(c.evidence,2000);result={order_id:o.id};break;
  }
  case 'group_save':{
   const g=s.groups.find(x=>x.id===c.id);must(text(c.title),'請輸入團次名稱');if(c.auto_close)must(c.deadline&&Number.isFinite(Date.parse(c.deadline))&&c.payment_due_at&&Date.parse(c.payment_due_at)>Date.parse(c.deadline),'自動結單須設定有效截止與付款期限');
@@ -648,7 +649,32 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   const shipment={id,carrier:text(c.carrier),tracking:text(c.tracking),recipient:text(c.recipient),phone:text(c.phone),destination:text(c.destination,1000),items:c.items,cod_twd:cod,cod_claims,created_at:now};s.shipments.push(shipment);
   for(const oid of ids){const o=order(s,oid);if(!email(o.email))continue;const n={id:id+':'+oid,kind:'shipping',to:o.email,subject:'【Petite Lueur PL】出貨通知｜'+oid,body:`您好：\n\n訂單 ${oid} 已完成本次寄件登錄。\n配送方式：${shipment.carrier}\n物流單號：${shipment.tracking}\n${cod?'貨到付款金額請依寄件單與查單資訊核對。\n':''}\nPetite Lueur PL`,attachments:[],order_ids:[oid],invoice_ids:[],status:'draft',version:1,created_at:now};n.body=noticePlainText(n.body);n.dependency=noticeDependency(s,n);s.notices.push(n);}result={shipment_id:id};break;
  }
- case 'order_cancel':{const o=order(s,c.order_id);must(open(o)||['waitlisted','review_pending'].includes(o.status),'已完成或取消的訂單不可直接取消');must(c.confirmed===true&&text(c.reason),'請確認取消原因');must(o.items.every(l=>!l.purchased&&!l.overseas&&!l.transit&&!l.taiwan&&!l.shipped),'已有實購或到倉品項，請先處理官方取消／退款或售後');if(o.ready_inventory===true)for(const claim of (s.ready_claims||[]).filter(x=>x.order_id===o.id&&x.status==='held')){claim.status='released';claim.released_at=now;claim.reason=text(c.reason);}o.status='cancelled';for(const b of s.invoices.filter(x=>x.order_id===o.id)){b.status='void';for(const a of s.allocations.filter(x=>x.invoice_id===b.id&&!x.reversed_at))a.reversed_at=now;}changed.push(o.id);break;}
+ case 'order_cancel':{
+  const o=order(s,c.order_id);must(open(o)||['waitlisted','review_pending'].includes(o.status),'已完成或取消的訂單不可直接取消');must(c.confirmed===true&&text(c.reason),'請確認取消原因');
+  if(o.ready_inventory===true){
+   must(o.items.every(l=>!l.shipped&&!l.delivered)&&!s.shipments.some(sh=>sh.items.some(l=>l.order_id===o.id)),'已寄出的認領須走售後，不可直接釋出庫存',409);
+   must(!s.reports.some(x=>x.order_id===o.id&&x.status==='pending'),'尚有付款回報未核對，請先核帳再取消',409);
+   must(!s.notices.some(n=>n.order_ids.includes(o.id)&&['sending','unknown'].includes(n.status)),'寄信結果待核實，請先處理通知鎖定',409);
+   const claims=s.ready_claims.filter(x=>x.order_id===o.id&&['held','confirmed'].includes(x.status));
+   must(claims.length===o.items.length&&o.items.every(l=>claims.some(x=>x.item_id===l.id&&x.quantity===l.quantity&&s.ready_stock.some(k=>k.id===x.stock_id))),'認領紀錄不完整，不可釋出',409);
+   const bills=s.invoices.filter(x=>x.order_id===o.id&&x.status!=='void'),ids=new Set(bills.map(x=>x.id));
+   must(!bills.some(x=>x.legacy_settlement?.recognized_twd||x.carry_twd),'存在舊版收款或尾款移轉，須人工核對',409);
+   const active=s.allocations.filter(a=>ids.has(a.invoice_id)&&!a.reversed_at);
+   const paid=new Map();for(const a of active)paid.set(a.receipt_id,(paid.get(a.receipt_id)||0)+a.amount_twd);
+   const refunds=c.refunds||[];must(Array.isArray(refunds)&&refunds.length===paid.size,'請逐筆提供已完成的實際退款證明，不可提前釋出',409);
+   const refs=new Set(),receipts=new Set();for(const x of refunds){
+    const ref=text(x.reference,160),evidence=text(x.evidence,2000);
+    must(!receipts.has(x.receipt_id)&&paid.has(x.receipt_id)&&x.amount_twd===paid.get(x.receipt_id)&&ref&&evidence&&!refs.has(ref)&&!s.refunds.some(y=>y.reference===ref),'退款明細、金額或交易識別碼不符／重複',409);
+    must(s.receipts.some(y=>y.id===x.receipt_id),'找不到原收款',409);receipts.add(x.receipt_id);refs.add(ref);
+   }
+   for(const a of active)a.reversed_at=now;
+   for(const x of refunds){const receipt=s.receipts.find(y=>y.id===x.receipt_id);must(credit(s,receipt)>=x.amount_twd,'退款超過原實收可用餘額',409);s.refunds.push({id:id+':refund:'+x.receipt_id,receipt_id:x.receipt_id,order_id:o.id,amount_twd:x.amount_twd,reference:text(x.reference,160),evidence:text(x.evidence,2000),created_at:now});}
+   for(const claim of claims){claim.status='released';claim.released_at=now;claim.reason=text(c.reason);}
+   o.ready_cancelled={at:now,reason:text(c.reason),refund_twd:[...paid.values()].reduce((a,b)=>a+b,0)};
+   for(const b of bills)b.status='void';o.status='cancelled';changed.push(o.id);result={order_id:o.id,status:o.status,released_quantity:claims.reduce((n,x)=>n+x.quantity,0),refund_twd:o.ready_cancelled.refund_twd};break;
+  }
+  must(o.items.every(l=>!l.purchased&&!l.overseas&&!l.transit&&!l.taiwan&&!l.shipped),'已有實購或到倉品項，請先處理官方取消／退款或售後');o.status='cancelled';for(const b of s.invoices.filter(x=>x.order_id===o.id)){b.status='void';for(const a of s.allocations.filter(x=>x.invoice_id===b.id&&!x.reversed_at))a.reversed_at=now;}changed.push(o.id);break;
+ }
  case 'refund_record':{const r=s.receipts.find(x=>x.id===c.receipt_id);must(r&&c.confirmed===true&&text(c.evidence)&&text(c.reference),'請確認實際退款及證據');positive(c.amount_twd);must(!s.refunds.some(x=>x.reference===text(c.reference)),'退款交易已登錄',409);must(c.amount_twd<=credit(s,r),'退款超過未分配餘額；已分配款項須先完成帳務調整');s.refunds.push({id,receipt_id:r.id,amount_twd:c.amount_twd,reference:text(c.reference),evidence:text(c.evidence,2000),created_at:now});break;}
  case 'card_budget':{must(c.confirmed===true&&text(c.evidence),'請確認真實卡額');money(c.available_twd);positive(c.limit_twd);s.config={...s.config,card_available_twd:c.available_twd,card_limit_twd:c.limit_twd,card_evidence:text(c.evidence,2000),card_updated_at:now};break;}
  case 'payment_accounts_config':{

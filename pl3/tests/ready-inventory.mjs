@@ -60,3 +60,25 @@ test('Taiwan ready stock uses one payment, rejects second settlement',()=>{
  assert.throws(()=>run(s,{type:'second_settle',order_id:o.id,confirmed:true,evidence:'不得重收',costs:{international:103}},'second1'),/不另計二補/);
  assert.equal(s.invoices.length,1);assert.equal(s.purchases.length,0);
 });
+
+test('unshipped approved stock can be cancelled without refund when no collection',()=>{
+ let s=setup();s=run(s,claim(1),'c1').state;s=run(s,{type:'order_review',order_id:s.orders[0].id,confirmed:true,evidence:'核對'},'r1').state;
+ s=run(s,{type:'order_cancel',order_id:s.orders[0].id,reason:'撤回',confirmed:true},'cancel').state;
+ assert.equal(readyAvailable(s,s.ready_stock[0]),4);assert.equal(s.orders[0].status,'cancelled');assert.equal(s.refunds.length,0);
+});
+test('paid cancellation requires exact refund proof and preserves unrelated credit',()=>{
+ let s=setup();s=run(s,claim(1),'c1').state;const order_id=s.orders[0].id;s=run(s,{type:'order_review',order_id,confirmed:true,evidence:'核對'},'r1').state;
+ s=run(s,{type:'first_invoice_issue',order_id,amount_twd:170,confirmed:true,evidence:'原單',due_at:'2026-11-12T12:00:00.000Z'},'b1').state;
+ s.receipts.push({id:'receipt1',amount_twd:200,customer_email:'buyer@example.org'});
+ s.allocations.push({id:'a1',receipt_id:'receipt1',invoice_id:s.invoices[0].id,amount_twd:170});
+ const cancel={type:'order_cancel',order_id,confirmed:true,reason:'已同意取消'};
+ assert.throws(()=>run(s,cancel,'bad'),/退款證明/);assert.equal(readyAvailable(s,s.ready_stock[0]),3);
+ assert.throws(()=>run(s,{...cancel,refunds:[{receipt_id:'receipt1',amount_twd:169,reference:'ref1',evidence:'銀行已退'}]},'bad2'),/退款明細/);
+ s=run(s,{...cancel,refunds:[{receipt_id:'receipt1',amount_twd:170,reference:'ref1',evidence:'銀行已退'}]},'ok').state;
+ assert.equal(readyAvailable(s,s.ready_stock[0]),4);assert.equal(s.refunds[0].amount_twd,170);assert.ok(s.allocations[0].reversed_at);assert.equal(s.invoices[0].status,'void');
+ assert.throws(()=>run(s,cancel,'again'));
+});
+test('shipped stock cannot be cancelled and released',()=>{
+ let s=setup();s=run(s,claim(1),'c1').state;s=run(s,{type:'order_review',order_id:s.orders[0].id,confirmed:true,evidence:'核對'},'r1').state;s.orders[0].items[0].shipped=1;
+ assert.throws(()=>run(s,{type:'order_cancel',order_id:s.orders[0].id,confirmed:true,reason:'撤回'},'bad'),/已寄出/);
+});
