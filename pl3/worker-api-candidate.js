@@ -1,4 +1,5 @@
 import {reportMailFailure} from "./mail-failure-alert.js";
+import {authorizeQaOtp,qaLoginPageEnabled} from "./qa-otp.js";
 import{legacyOperationsCatalog}from './storefront-handoff.js';
 import storefrontPreview from './storefront-preview-html.js';
 import storefrontCutover from './storefront-cutover-source.js';
@@ -7,7 +8,7 @@ import{operationsMirrorStatus,drainOperationsMirror,reviewOperationsConflict}fro
 import{exportOperationsBackup,restoreOperationsBackup,verifyOperationsBackup}from './operations-backup.js';
 import{customerServiceView}from './operations-services.js';
 import {readApprovedLegacyCatalog,planLegacyCatalogImport,legacyProductDraft} from './catalog-source.js';
-import { checkoutOperations,publicOperationsCatalog,installOperations,operationsView,executeOperation,importOperations,sendQueuedNotice,recoverMailClaims,loadOperations,loadCatalogState,saveOperationsAttachment } from "./operations-store.js";
+import { checkoutOperations,claimReadyInventory,readyPublicCatalog,publicOperationsCatalog,installOperations,operationsView,executeOperation,importOperations,sendQueuedNotice,recoverMailClaims,loadOperations,loadCatalogState,saveOperationsAttachment } from "./operations-store.js";
 import { sendOperationsMail,gmailAccess } from "./operations-mail.js";
 import {runOwnerMailTest,ownerMailTestStatus,validMailTestId} from "./owner-mail-test.js";
 import { balance,applyOperation,operatingStatus } from "./operations-domain.js";
@@ -135,8 +136,10 @@ async function sendOtpViaGmail(env,to,code) {
   }
 }
 async function otpRequest(body,env,request) {
-  requireConfig(env,"OTP_PEPPER","GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN","GMAIL_SENDER");
   const email=emailOf(body.email);if(!email) fail("Invalid email");
+  if(env.PL3_QA_OTP_ENABLED==='true'&&!qaLoginPageEnabled(env,new URL(request.url).origin))fail('QA isolation required',403);
+  const qaOtp=await authorizeQaOtp(env,email,request);
+  requireConfig(env,"OTP_PEPPER",...(qaOtp?[]:["GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN","GMAIL_SENDER"]));
   const windowStart=new Date(Math.floor(Date.now()/3600000)*3600000).toISOString();
   const latest=await env.DB.prepare("SELECT created_at FROM otp_codes WHERE email=? ORDER BY created_at DESC LIMIT 1").bind(email).first();
   if(latest&&Date.parse(String(latest.created_at).replace(" ","T")+ (String(latest.created_at).includes("Z")?"":"Z"))>Date.now()-60000)
@@ -162,6 +165,7 @@ async function otpRequest(body,env,request) {
   const expires=new Date(Date.now()+10*60000).toISOString();
   const hash=await digest(env.OTP_PEPPER+":"+email+":"+code);
   await env.DB.prepare("INSERT INTO otp_codes(id,email,code_hash,expires_at) VALUES(?,?,?,?)").bind(id,email,hash,expires).run();
+  if(qaOtp) return {ok:true,message:"QA verification code issued",verification_code:code,expires_in:600};
   try {
     await sendOtpViaGmail(env,email,code);
   } catch (error) {
@@ -350,7 +354,7 @@ export default {
       if(request.method==="GET"&&["/privacy","/privacy.html"].includes(url.pathname))return new Response(privacyHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"strict-origin-when-cross-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'","Content-Security-Policy-Report-Only":CSP_MONITOR}});
       // Public, read-only storefront markup for the official front-door Worker.
       // The owner-only /storefront-preview diagnostic remains gated below.
-      if(url.pathname==='/public-storefront'&&request.method==='GET')return new Response(storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
+      if(url.pathname==='/public-storefront'&&request.method==='GET'){if(url.hostname!=='pl3-ready-qa.petitelueur-pl.workers.dev'||env.PL3_PRODUCTION_CUTOVER==='true')return new Response('Not found',{status:404});return new Response(qaLoginPageEnabled(env,url.origin)?storefrontPreview.replace('</head>','<meta name="pl3-ready-qa-login" content="1"></head>'):storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});}
       // Diagnostic pages must never be served by the production-cutover worker.
       // Staging access requires an explicit flag and an authenticated owner.
       if(url.pathname==="/admin-test"&&request.method==="GET"&&env.PL3_PRODUCTION_CUTOVER!=="true"&&env.PL3_ENABLE_TEST_ROUTES==="true") {
@@ -364,9 +368,9 @@ export default {
           "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         }});
       }
-      if(url.pathname==='/storefront-preview'&&request.method==='GET'&&env.PL3_PRODUCTION_CUTOVER!=="true"&&env.PL3_ENABLE_TEST_ROUTES==="true"){
+      if(url.pathname==='/storefront-preview'&&request.method==='GET'&&url.hostname==='pl3-ready-qa.petitelueur-pl.workers.dev'&&env.PL3_PRODUCTION_CUTOVER!=="true"&&env.PL3_ENABLE_TEST_ROUTES==="true"){
         await authorizedOwner(request,env);
-        return new Response(storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
+        return new Response(qaLoginPageEnabled(env,url.origin)?storefrontPreview.replace('</head>','<meta name="pl3-ready-qa-login" content="1"></head>'):storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
       }
       if(url.pathname==='/storefront-cutover.js'&&request.method==='GET')return new Response(storefrontCutover,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
       if(url.pathname==='/api/operations/legacy-catalog'&&request.method==='GET')return response(legacyOperationsCatalog(await loadCatalogState(env)),200,origin);
@@ -379,7 +383,7 @@ export default {
       const pageTitle=Object.hasOwn(pageTitles,url.pathname)?pageTitles[url.pathname]:null;
       if(pageTitle&&request.method==="GET")return new Response((url.pathname==="/account"?accountHtml:operationsHtml).replace(
         "<title>Petite Lueur PL｜營運工作台</title>",
-        `<title>${pageTitle}</title><meta property="og:title" content="${pageTitle}">`
+        `<title>${pageTitle}</title><meta property="og:title" content="${pageTitle}">${qaLoginPageEnabled(env,url.origin)?'<meta name="pl3-ready-qa-login" content="1">':''}`
       ),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":operationsPageCsp(url.pathname),"Content-Security-Policy-Report-Only":CSP_MONITOR}});
       // An explicit owner-only QA entry. Keep legacy /admin-test disabled in cutover mode.
       if(url.pathname==="/admin-qa-payment-bill"&&request.method==="GET"){
@@ -416,6 +420,8 @@ export default {
         const bytes=Uint8Array.from(atob(row.base64_data),c=>c.charCodeAt(0));
         return new Response(bytes,{headers:{'Content-Type':row.mime_type,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}});
       }
+      if(url.pathname==="/api/operations/ready-catalog"&&request.method==="GET")return response(readyPublicCatalog(await loadCatalogState(env)),200,origin);
+      if(url.pathname==="/api/operations/ready-claim"&&request.method==="POST")return response(await claimReadyInventory(await jsonBody(request),await authorizedEmail(request,env),env),200,origin);
       if(url.pathname==="/api/operations/catalog"&&request.method==="GET")return response(publicOperationsCatalog(await loadCatalogState(env)),200,origin);
       if(url.pathname==="/api/operations/japan-news"&&request.method==="GET")return response({ok:true,items:await listJapanNews(env,{publicOnly:true})},200,origin);
       if(url.pathname==="/api/operations/checkout"&&request.method==="POST")return response(await checkoutOperations(await jsonBody(request),await authorizedEmail(request,env),env),200,origin);
@@ -523,7 +529,7 @@ export default {
       if(url.pathname==="/api/operations/my-orders"&&request.method==="GET"){
         const customer=await authorizedEmail(request,env);const {state}=await loadOperations(env);const owned=state.orders.filter(o=>o.email?.toLowerCase()===customer);
         const qa=await qaPaymentBillForCustomer(env,state,customer);
-        return response({ok:true,orders:[...owned.map(o=>({id:o.id,status:o.status,live_status:operatingStatus(state,o),source_status:o.source_status,raw_item_text:o.raw_item_text,group_title:state.groups.find(g=>g.id===o.group_id)?.title||null,application:o.application?{contact:o.application.contact,delivery_method:o.application.delivery_method}:null,benefit_preference:o.benefit_preference?{members:o.benefit_preference.members,allow_repeat:o.benefit_preference.allow_repeat,prefer_full_set:o.benefit_preference.prefer_full_set!==false}:null,items:o.items.map(l=>({name:l.name,variant:l.variant,quantity:l.quantity,sku:l.sku,unit_price_twd:l.unit_price_twd,fulfillment_kind:l.fulfillment_kind,purchased:l.purchased,overseas:l.overseas,transit:l.transit,taiwan:l.taiwan,shipped:l.shipped,delivered:l.delivered})),invoices:state.invoices.filter(b=>b.order_id===o.id).map(b=>({id:b.id,phase:b.phase,amount_twd:b.amount_twd,outstanding_twd:balance(state,b),finalized:b.finalized,channel:b.channel,due_at:b.due_at,costs:b.costs,carry_twd:b.carry_twd,payment_options:paymentInstructionsFor(state,o,b)})),shipments:state.shipments.filter(sh=>sh.items.some(i=>i.order_id===o.id)).map(sh=>({carrier:sh.carrier,tracking:sh.tracking,cod_twd:sh.cod_twd})),reports:(state.reports||[]).filter(r=>r.order_id===o.id).map(r=>({amount_twd:r.amount_twd,phase:r.phase||null,paid_at:r.paid_at||null,status:r.status,created_at:r.created_at}))})),...(qa?[qa]:[])]},200,origin);
+        return response({ok:true,orders:[...owned.map(o=>({id:o.id,status:o.status,live_status:operatingStatus(state,o),source_status:o.source_status,raw_item_text:o.raw_item_text,group_title:state.groups.find(g=>g.id===o.group_id)?.title||null,application:o.application?{contact:o.application.contact,delivery_method:o.application.delivery_method}:null,benefit_preference:o.benefit_preference?{members:o.benefit_preference.members,allow_repeat:o.benefit_preference.allow_repeat,prefer_full_set:o.benefit_preference.prefer_full_set!==false}:null,items:o.items.map(l=>({name:l.name,variant:l.variant,quantity:l.quantity,sku:l.sku,unit_price_twd:l.unit_price_twd,fulfillment_kind:l.fulfillment_kind,purchased:l.purchased,overseas:l.overseas,transit:l.transit,taiwan:l.taiwan,shipped:l.shipped,delivered:l.delivered})),invoices:state.invoices.filter(b=>b.order_id===o.id).map(b=>({id:b.id,phase:b.phase,amount_twd:b.amount_twd,outstanding_twd:balance(state,b),finalized:b.finalized,channel:b.channel,due_at:b.due_at,costs:b.costs,ready_delivery:b.ready_delivery,carry_twd:b.carry_twd,payment_options:paymentInstructionsFor(state,o,b)})),shipments:state.shipments.filter(sh=>sh.items.some(i=>i.order_id===o.id)).map(sh=>({carrier:sh.carrier,tracking:sh.tracking,cod_twd:sh.cod_twd})),reports:(state.reports||[]).filter(r=>r.order_id===o.id).map(r=>({amount_twd:r.amount_twd,phase:r.phase||null,paid_at:r.paid_at||null,status:r.status,created_at:r.created_at}))})),...(qa?[qa]:[])]},200,origin);
       }
       if(url.pathname==="/api/operations/payment-report"&&request.method==="POST"){
         const customer=await authorizedEmail(request,env),body=await jsonBody(request);

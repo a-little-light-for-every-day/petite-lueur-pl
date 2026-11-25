@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pl3-ready-qa",
+  "main": "worker-api-candidate.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "keep_vars": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pl3-ready-qa-20261125",
+      "database_id": "cf1d1820-bdd6-41c3-82a0-917fb7b6e9f6"
+    }
+  ],
+  "vars": {
+    "PL3_ADMIN_EMAIL": "pl3-qa@example.invalid",
+    "PL3_OPS_MAIL_ENABLED": "false",
+    "PL3_OPS_SYNC_ENABLED": "false",
+    "PL3_GMAIL_OAUTH_STATUS": "disabled",
+    "PL3_PRODUCTION_CUTOVER": "false",
+    "PL3_QA_PAYMENT_ENABLED": "true",
+    "PL3_QA_PAYMENT_EMAIL": "pl3-qa@example.invalid",
+    "PL3_ENABLE_TEST_ROUTES": "true",
+    "PL3_FORMAL_ALLOWED_GROUP_ID": "PL3-QA-READY-01",
+    "PL3_SYNC_ALLOW_QA": "false",
+    "PL3_QA_OTP_ENABLED": "true",
+    "PL3_QA_OTP_EMAIL": "pl3-qa@example.invalid"
+  },
+  "preview_urls": false
+}
