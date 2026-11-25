@@ -7,6 +7,6 @@ export async function requestQaCode({origin,marker,email,secret,fetcher=fetch}){
  if(typeof secret!=='string'||secret.length<32)throw Error('請輸入 QA 專用授權密鑰');
  const r=await fetcher(QA_ORIGIN+'/api/auth/request-code',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json','X-PL3-Admin-Action':'1','X-PL3-QA-OTP-Secret':secret},body:JSON.stringify({email})});
  const data=await r.json();if(!r.ok||data.ok===false)throw Error(data.error||'QA 請碼失敗');
- if(!/^\\d{6}$/.test(String(data.verification_code||'')))throw Error('QA 請碼回應無效');
+ if(!/^\d{6}$/.test(String(data.verification_code||'')))throw Error('QA 請碼回應無效');
  return {verification_code:String(data.verification_code)};
 }
