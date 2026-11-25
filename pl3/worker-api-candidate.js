@@ -1,5 +1,5 @@
 import {reportMailFailure} from "./mail-failure-alert.js";
-import {authorizeQaOtp} from "./qa-otp.js";
+import {authorizeQaOtp,qaLoginPageEnabled} from "./qa-otp.js";
 import{legacyOperationsCatalog}from './storefront-handoff.js';
 import storefrontPreview from './storefront-preview-html.js';
 import storefrontCutover from './storefront-cutover-source.js';
@@ -382,7 +382,7 @@ export default {
       const pageTitle=Object.hasOwn(pageTitles,url.pathname)?pageTitles[url.pathname]:null;
       if(pageTitle&&request.method==="GET")return new Response((url.pathname==="/account"?accountHtml:operationsHtml).replace(
         "<title>Petite Lueur PL｜營運工作台</title>",
-        `<title>${pageTitle}</title><meta property="og:title" content="${pageTitle}">`
+        `<title>${pageTitle}</title><meta property="og:title" content="${pageTitle}">${qaLoginPageEnabled(env,url.origin)?'<meta name="pl3-ready-qa-login" content="1">':''}`
       ),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Content-Security-Policy":operationsPageCsp(url.pathname),"Content-Security-Policy-Report-Only":CSP_MONITOR}});
       // An explicit owner-only QA entry. Keep legacy /admin-test disabled in cutover mode.
       if(url.pathname==="/admin-qa-payment-bill"&&request.method==="GET"){

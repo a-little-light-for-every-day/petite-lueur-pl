@@ -26,3 +26,8 @@ export async function authorizeQaOtp(env,email,request) {
   if(!timingSafeTextEqual(suppliedSecret,expectedSecret)) fail("QA test authorization required",401);
   return true;
 }
+
+// Only the isolated worker advertises the QA login UI. No secret is serialized.
+export function qaLoginPageEnabled(env,origin){
+ return origin==='https://pl3-ready-qa.petitelueur-pl.workers.dev'&&env.PL3_QA_OTP_ENABLED==='true'&&env.PL3_PRODUCTION_CUTOVER==='false'&&env.PL3_OPS_MAIL_ENABLED==='false'&&env.PL3_OPS_SYNC_ENABLED==='false'&&env.PL3_QA_OTP_EMAIL==='pl3-qa@example.invalid';
+}
