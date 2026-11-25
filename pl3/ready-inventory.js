@@ -6,6 +6,16 @@ const qty=v=>Number.isSafeInteger(v)&&v>=0;
 export const READY_GROUP='PL-READY-INVENTORY';
 export const READY_CAMPAIGNS={taiwan_stock:'PL-READY-TAIWAN',japan_stock:'PL-READY-JAPAN',purchased_preorder:'PL-READY-PREORDER'};
 export const READY_TITLES={taiwan_stock:'✦ 台灣現貨',japan_stock:'✦ 日本倉庫現貨',purchased_preorder:'✦ 已預購認領'};
+// Match the existing checkout selections, never prices supplied by a buyer.
+const taiwanDeliveryMethods=new Map([
+ ['7-ELEVEN 賣貨便－運費 NT$38',{mode:'prepaid',amount_twd:38}],
+ ['7-ELEVEN 交貨便－運費 NT$60',{mode:'collect',carrier_amount_twd:60}],
+ ['黑貓宅急便－運費到付',{mode:'collect',carrier_amount_twd:null}],
+]);
+export function readyTaiwanDelivery(method){
+ const d=taiwanDeliveryMethods.get(String(method??'').trim());
+ return d?{...d}:null;
+}
 export const isReadyCampaign=id=>Object.values(READY_CAMPAIGNS).includes(id)||id===READY_GROUP;
 export const READY_LOCATIONS=['taiwan_stock','japan_stock','purchased_preorder'];
 export function readyAvailable(s,item){
@@ -51,6 +61,7 @@ export function applyReadyOperation(s,c,{id,now}){
   const locations=new Set(lines.map(l=>l.ready_location));if(locations.size!==1)fail('不同庫存所在地須分開申請');const location=lines[0].ready_location;
   if(c.group_id&&c.group_id!==READY_GROUP&&c.group_id!==READY_CAMPAIGNS[location])fail('商品與認領分區不符');
   const total=lines.reduce((n,l)=>n+l.quantity*l.unit_price_twd,0);if(total>22000)fail('單次申請商品款不得超過 NT$22,000');
+  if(location==='taiwan_stock'&&!readyTaiwanDelivery(c.application?.delivery_method))fail('台灣現貨請選賣貨便、交貨便或黑貓運費到付；不提供二補配送方式');
   const orderId='PL3-READY-'+id;
   s.orders.push({id:orderId,group_id:READY_CAMPAIGNS[location],email:clean(c.email,320).toLowerCase(),name:clean(c.name),status:'review_pending',items:lines,goods_twd:total,first_channel:'transfer',raw_item_text:'',created_at:now,acceptance:c.acceptance,application:c.application||null,ready_inventory:true,ready_single_payment:location==='taiwan_stock'});
   for(const line of lines)s.ready_claims.push({id:id+':'+line.stock_id,stock_id:line.stock_id,order_id:orderId,item_id:line.id,quantity:line.quantity,status:'held',created_at:now});

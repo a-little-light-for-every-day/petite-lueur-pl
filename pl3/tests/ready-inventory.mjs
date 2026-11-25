@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newOperations,applyOperation} from '../operations-domain.js';
+import {newOperations,applyOperation,operatingStatus,balance} from '../operations-domain.js';
 import {readyAvailable,readyPublicCatalog} from '../ready-inventory.js';
 import {operationsMirrorDocuments} from '../operations-mirror.js';
 const at='2026-11-08T05:00:00.000Z';
@@ -50,15 +50,57 @@ test('confirmed inventory claim issues a first payment bill from original purcha
  assert.throws(()=>run(s,{type:'first_invoice_issue',order_id:'PL3-READY-claim1',amount_twd:170,confirmed:true,evidence:'重複',due_at:'2026-11-12T12:00:00.000Z'},'invoice2'),/已有一補/);
 });
 
-test('Taiwan ready stock uses one payment, rejects second settlement',()=>{
- let s=run(newOperations(),{...stock,location:'taiwan_stock',shipping_units:3,price_twd:273},'stock1').state;
- s=run(s,claim(1),'claim1').state;
+const deliveryClaim=(method)=>({...claim(2),application:{delivery_method:method}});
+const taiwanSetup=()=>run(newOperations(),{...stock,location:'taiwan_stock',shipping_units:3,price_twd:100},'stock1').state;
+const issue=(order_id,amount_twd)=>({type:'first_invoice_issue',order_id,amount_twd,confirmed:true,evidence:'原官方單',due_at:'2026-11-12T12:00:00.000Z'});
+
+test('Taiwan Buyer A: invoice NT$200 + NT$38 once, settle NT$238, reject a second bill',()=>{
+ let s=run(taiwanSetup(),deliveryClaim('7-ELEVEN 賣貨便－運費 NT$38'),'claim1').state;
  const o=s.orders[0];assert.equal(o.ready_single_payment,true);assert.equal(o.group_id,'PL-READY-TAIWAN');
  s=run(s,{type:'order_review',order_id:o.id,confirmed:true,evidence:'已抵台'},'review1').state;
- assert.equal(s.orders[0].items[0].taiwan,1);
- s=run(s,{type:'first_invoice_issue',order_id:o.id,amount_twd:273,confirmed:true,evidence:'原官方單',due_at:'2026-11-12T12:00:00.000Z'},'invoice1').state;
- assert.throws(()=>run(s,{type:'second_settle',order_id:o.id,confirmed:true,evidence:'不得重收',costs:{international:103}},'second1'),/不另計二補/);
+ assert.equal(s.orders[0].items[0].taiwan,2);
+ assert.equal(readyAvailable(s,s.ready_stock[0]),2);
+ assert.throws(()=>run(s,issue(o.id,200),'bill-low'),/配送費合計/);
+ assert.throws(()=>run(s,issue(o.id,276),'bill-high'),/配送費合計/);
+ assert.equal(s.invoices.length,0);
+ // Previously approved Buyer A already has the same original application shape.
+ s=run(s,issue(o.id,238),'invoice1').state;
+ const b=s.invoices[0];assert.equal(b.amount_twd,238);assert.equal(s.orders[0].goods_twd,200);
+ assert.deepEqual(b.costs,[{kind:'domestic',amount_twd:38}]);assert.equal(s.notices.length,0);
+ assert.throws(()=>run(s,issue(o.id,238),'bill-replay'),/已有一補/);
+ assert.throws(()=>run(s,{type:'invoice_confirm',invoice_id:b.id,amount_twd:200,confirmed:true,evidence:'不能改回商品小計'},'reprice'),/原認領配送方式/);
+ assert.throws(()=>run(s,{type:'second_settle',order_id:o.id,confirmed:true,evidence:'不得重收',costs:{domestic:38}},'second1'),/不另計二補/);
+ s=run(s,{type:'notice_draft',invoice_ids:[b.id]},'notice1').state;
+ assert.match(s.notices[0].body,/台灣配送費（已計入本次）：NT\$38/);
+ assert.match(s.notices[0].body,/本次應付：NT\$238/);
+ assert.match(s.notices[0].subject,/台灣現貨付款通知/);
+ assert.equal(s.notices[0].status,'draft');
+ s=run(s,{type:'receipt_confirm',confirmed:true,evidence:'隔離測試款',transaction_id:'QA-RECEIPT-238',customer_email:o.email,amount_twd:238,kind:'bank_confirmed',allocations:[{invoice_id:b.id,amount_twd:238}]},'receipt1').state;
+ assert.equal(balance(s,s.invoices[0]),0);
+ assert.equal(operatingStatus(s,s.orders[0]),'抵台／待出貨');
+ assert.match(s.notices.find(n=>n.kind==='first-payment-confirmed').body,/台灣配送費 NT\$38/);
  assert.equal(s.invoices.length,1);assert.equal(s.purchases.length,0);
+ assert.throws(()=>run(s,{type:'order_cancel',order_id:o.id,confirmed:true,reason:'測試退款不含運費',refunds:[{receipt_id:'receipt1',amount_twd:200,reference:'QA-REFUND-200',evidence:'模擬退款'}]},'badRefund'),/退款明細/);
+ s=run(s,{type:'order_cancel',order_id:o.id,confirmed:true,reason:'測試全額退款',refunds:[{receipt_id:'receipt1',amount_twd:238,reference:'QA-REFUND-238',evidence:'模擬退款'}]},'refund').state;
+ assert.equal(s.refunds[0].amount_twd,238);assert.equal(readyAvailable(s,s.ready_stock[0]),4);
+});
+
+test('Taiwan ready stock preserves carrier collect and fails closed for unsupported delivery',()=>{
+ const open=taiwanSetup();
+ for(const method of ['', '7-ELEVEN 賣貨便－運費 NT$1','黑貓宅急便－抵台後併入第二次付款']){
+  assert.throws(()=>run(open,deliveryClaim(method),'unsupported'),/不提供二補配送方式/);
+ }
+ assert.equal(readyAvailable(open,open.ready_stock[0]),4);
+ let s=run(open,deliveryClaim('7-ELEVEN 交貨便－運費 NT$60'),'collect').state;
+ const order_id=s.orders[0].id;
+ s=run(s,{type:'order_review',order_id,confirmed:true,evidence:'已抵台'},'review').state;
+ const legacy=structuredClone(s);delete legacy.orders[0].application;
+ assert.throws(()=>run(legacy,issue(order_id,200),'unknown'),/配送方式未核實/);
+ assert.throws(()=>run(s,issue(order_id,260),'double'),/配送費合計/);
+ s=run(s,issue(order_id,200),'invoice').state;
+ assert.equal(s.invoices[0].amount_twd,200);
+ assert.deepEqual(s.invoices[0].ready_delivery,{mode:'collect',carrier_amount_twd:60});
+ assert.equal(s.invoices[0].costs,undefined);
 });
 
 test('unshipped approved stock can be cancelled without refund when no collection',()=>{

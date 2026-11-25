@@ -1,4 +1,4 @@
-import{applyReadyOperation}from './ready-inventory.js';
+import{applyReadyOperation,readyTaiwanDelivery}from './ready-inventory.js';
 import {noticePlainText} from './notice-format.js';
 import{normalizeBenefitPreference,BENEFIT_GROUP}from './benefit-checkout.js';
 import{starTraceAdmission}from './star-trace-admission.js';
@@ -95,12 +95,14 @@ export function makeNotice(s,ids,kind,id,now){
  if(kind==='payment')must(bills.every(x=>!x.notified),'已通知帳款請使用明確的催款／更新通知，避免重寄');
  const existing=s.notices.find(n=>n.kind===kind&&JSON.stringify([...n.invoice_ids].sort())===JSON.stringify([...ids].sort())&&!['void','failed'].includes(n.status));
  if(existing)return existing;
- const phase=bills[0].phase==='first'?'第一階段':'第二階段', total=bills.reduce((n,b)=>n+balance(s,b),0);
+ const firstPhase=bills[0].phase==='first',phase=firstPhase?(orders.every(o=>o.ready_single_payment)?'台灣現貨':'第一階段'):'第二階段', total=bills.reduce((n,b)=>n+balance(s,b),0);
+ const readyDeliveryNote=b=>b.ready_delivery?.mode==='prepaid'?'・台灣配送費（已計入本次）：NT$'+b.ready_delivery.amount_twd:b.ready_delivery?.mode==='collect'?'・台灣配送費由物流端收取，不計入本次帳款'+(b.ready_delivery.carrier_amount_twd===null?'':'（NT$'+b.ready_delivery.carrier_amount_twd+'）'):'';
  const list=orders.map(o=>o.id+'\n'+(o.items.length?o.items.filter(l=>o.group_id!==BENEFIT_GROUP||l.purchased>0).map(l=>{const q=o.group_id===BENEFIT_GROUP?l.purchased:l.quantity;return '・'+l.name+(l.variant?'｜'+l.variant:'')+' ×'+q+(l.unit_price_twd===null?'':' · NT$'+(l.unit_price_twd*q));}).join('\n'):o.raw_item_text)).join('\n\n');
+ const deliveryBreakdown=bills.filter(b=>b.phase==='first'&&b.ready_delivery).map(b=>b.order_id+'\n'+readyDeliveryNote(b)).join('\n\n');
  const deadlines=[...new Set(bills.map(x=>x.due_at).filter(Boolean))].map(taiwanDeadline);
  const costLabels={japan:'海外境內運費',international:'國際運費',packaging:'包材',tax:'稅費',domestic:'台灣配送費'};
  const breakdown=bills[0].phase==='second'?bills.map(b=>b.order_id+'\n'+(b.costs||[]).map(x=>'・'+costLabels[x.kind]+'：NT$'+x.amount_twd).join('\n')+(b.carry_twd?'\n・一補轉入尾款：NT$'+b.carry_twd:'')).join('\n\n'):'';
- const n={id,kind,to:orders[0].email,subject:`【Petite Lueur PL】${phase}付款通知｜${orders.length===1?orders[0].id:'合併付款'}`,body:`您好：\n\n${phase}付款資訊如下。\n\n${list}\n\n${breakdown?breakdown+'\n\n':''}本次應付：NT$${total.toLocaleString('en-US')}\n${deadlines.length?'付款期限：'+deadlines.join('、')+'\n':''}\n${phase==='第一階段'?(orders.every(o=>o.ready_single_payment)?'本次為台灣現貨款，已含國際運費，不再收二補；台灣配送費另計。':orders.some(o=>o.ready_single_payment)?'台灣現貨款已含國際運費，不再收二補；其他預購商品運費另行結算。':'本次為已確認商品款，後續運費及相關分攤費用於二補另行結算。'):'本次為已核准的運費及相關分攤費用；帳款明細以查單頁為準。'}\n主要付款方式為台新銀行轉帳，另提供中國信託銀行轉帳、中國信託無卡存款及台灣 Pay。請至下方查單頁驗證訂購 Email，選擇台新銀行匯款、中國信託銀行轉帳或中國信託無卡存款後，即可查看當次付款帳號；台灣 Pay 請洽官方確認收款資訊。付款完成後，請在同頁提交付款回報，填寫金額、付款日期時間、方式及適用時的轉出帳號末五碼。回報不等於入帳完成，須待主購核實銀行款項後才標示已收款。\n\n訂單查詢與付款回報：https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account\n\nPetite Lueur PL`,attachments:[],order_ids:orders.map(x=>x.id),invoice_ids:ids,status:'draft',version:1,created_at:now};
+ const n={id,kind,to:orders[0].email,subject:`【Petite Lueur PL】${phase}付款通知｜${orders.length===1?orders[0].id:'合併付款'}`,body:`您好：\n\n${phase}付款資訊如下。\n\n${list}\n\n${breakdown?breakdown+'\n\n':''}${deliveryBreakdown?deliveryBreakdown+'\n\n':''}本次應付：NT$${total.toLocaleString('en-US')}\n${deadlines.length?'付款期限：'+deadlines.join('、')+'\n':''}\n${firstPhase?(orders.every(o=>o.ready_single_payment)?'本次為台灣現貨款，已含國際運費，不再收二補。'+(deliveryBreakdown?'台灣配送費依上方明細。':''):orders.some(o=>o.ready_single_payment)?'台灣現貨款已含國際運費、不再收二補。'+(deliveryBreakdown?'台灣配送費依上方明細。':'')+'其他預購商品運費另行結算。':'本次為已確認商品款，後續運費及相關分攤費用於二補另行結算。'):'本次為已核准的運費及相關分攤費用；帳款明細以查單頁為準。'}\n主要付款方式為台新銀行轉帳，另提供中國信託銀行轉帳、中國信託無卡存款及台灣 Pay。請至下方查單頁驗證訂購 Email，選擇台新銀行匯款、中國信託銀行轉帳或中國信託無卡存款後，即可查看當次付款帳號；台灣 Pay 請洽官方確認收款資訊。付款完成後，請在同頁提交付款回報，填寫金額、付款日期時間、方式及適用時的轉出帳號末五碼。回報不等於入帳完成，須待主購核實銀行款項後才標示已收款。\n\n訂單查詢與付款回報：https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account\n\nPetite Lueur PL`,attachments:[],order_ids:orders.map(x=>x.id),invoice_ids:ids,status:'draft',version:1,created_at:now};
  n.body=noticePlainText(n.body);n.dependency=noticeDependency(s,n);s.notices.push(n);return n;
 }
 // A bank-confirmed, fully allocated invoice creates a REVIEW DRAFT only.
@@ -114,7 +116,7 @@ function makePaidConfirmationDraft(s,b,id,now){
  if(existing)return existing;
  const n={id,kind:'first-payment-confirmed',to:o.email,
   subject:'【Petite Lueur PL】第一階段款項已確認入帳｜'+o.id,
-  body:`您好：\n\n已確認收到您的第一階段商品款，款項核對完成。\n\n訂單編號：${o.id}\n訂購商品：\n${o.items.map(l=>'・'+l.name+(l.variant?'｜'+l.variant:'')+' ×'+l.quantity).join('\n')}\n第一階段已收款：NT$${b.amount_twd.toLocaleString('en-US')}\n第一階段待收款：NT$0\n\n${o.ready_single_payment?'本次現貨款已含國際運費，不再收二補，台灣配送費另計。':'後續海外及國際運費、包材與其他實際分攤費用，會於第二階段另行通知。'}訂單與付款紀錄可至 https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account 查詢。\n\nPetite Lueur PL`,
+  body:`您好：\n\n已確認收到您的${b.ready_delivery?'台灣現貨款':'第一階段商品款'}，款項核對完成。\n\n訂單編號：${o.id}\n訂購商品：\n${o.items.map(l=>'・'+l.name+(l.variant?'｜'+l.variant:'')+' ×'+l.quantity).join('\n')}\n第一階段已收款：NT$${b.amount_twd.toLocaleString('en-US')}\n第一階段待收款：NT$0\n\n${o.ready_single_payment?(b.ready_delivery?.mode==='prepaid'?'本次現貨款已含國際運費及台灣配送費 NT$'+b.ready_delivery.amount_twd+'，不再收二補。':b.ready_delivery?.mode==='collect'?'本次現貨款已含國際運費，不再收二補；台灣配送費由物流端收取。':'本次現貨款已含國際運費，不再收二補。'):'後續海外及國際運費、包材與其他實際分攤費用，會於第二階段另行通知。'}訂單與付款紀錄可至 https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account 查詢。\n\nPetite Lueur PL`,
   attachments:[],order_ids:[o.id],invoice_ids:[b.id],status:'draft',version:1,created_at:now};
  n.body=noticePlainText(n.body);n.dependency=noticeDependency(s,n);s.notices.push(n);return n;
 }
@@ -270,7 +272,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   if(g)Object.assign(g,data);else s.groups.push(data);result={group_id:data.id};break;
  }
  case 'order_save':{
-  const prior=s.orders.find(x=>x.id===c.id);must(!prior||!s.invoices.some(b=>b.order_id===prior.id&&(b.notified||b.issue_basis==='direct_payment'||s.allocations.some(a=>a.invoice_id===b.id))),'已通知／收款訂單不可直接改價，請以調整單處理',409);
+  const prior=s.orders.find(x=>x.id===c.id);must(!prior?.ready_single_payment,'台灣現貨須沿用原認領單，不可由一般訂單改寫',409);must(!prior||!s.invoices.some(b=>b.order_id===prior.id&&(b.notified||b.issue_basis==='direct_payment'||s.allocations.some(a=>a.invoice_id===b.id))),'已通知／收款訂單不可直接改價，請以調整單處理',409);
   const group=s.groups.find(g=>g.id===c.group_id);
   must(group?.status==='open','團次未開放建單');must(email(c.email),'請填有效Email');must(text(c.name),'請填訂購姓名');must(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=50,'請填商品明細');
   const items=c.items.map((l,i)=>({id:prior?.items?.[i]?.id||id+':'+i,name:text(l.name),sku:text(l.sku),variant:text(l.variant),quantity:positive(l.quantity),unit_price_twd:money(l.unit_price_twd),purchased:0,overseas:0,transit:0,taiwan:0,shipped:0,delivered:0,shipping_units:l.shipping_units_confirmed===false?null:positive(l.shipping_units||1),shipping_units_confirmed:l.shipping_units_confirmed!==false,fulfillment_kind:['service','fee','forwarding'].includes(l.fulfillment_kind)?l.fulfillment_kind:'physical',hold:l.hold||null}));must(items.every(x=>x.name),'商品名稱不可空白');
@@ -348,6 +350,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   if(g.id===BENEFIT_GROUP)must(g.sale_phase==='finished','STAR TRACE 一販未購得自動順延二販；須先確認二販結束或官方無二販，禁止提前結單與發付款通知',409);
   g.status='closed';g.closed_at=g.closed_at||now;g.payment_due_at=due;result={drafts:[],blocked:[]};
   for(const o of s.orders.filter(o=>o.group_id===g.id&&open(o))){
+   if(o.ready_single_payment){result.blocked.push({order_id:o.id,reason:'台灣現貨請用一次付款帳款，不可由一般結單建立'});continue;}
    if(/^【未搶到】/.test(o.raw_item_text||'')){result.blocked.push({order_id:o.id,reason:'來源明確標示未搶到，不建立商品款或付款通知'});continue;}
    const confirmedGoods=o.group_id===BENEFIT_GROUP?o.items.reduce((n,l)=>n+l.purchased*l.unit_price_twd,0):o.goods_twd;
    if(o.group_id===BENEFIT_GROUP&&confirmedGoods===0){result.blocked.push({order_id:o.id,reason:'尚無官方實購證據，不建立一補帳款'});continue;}
@@ -358,7 +361,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   }break;
  }
  case 'invoice_confirm':{
-  const b=invoice(s,c.invoice_id);must(b.phase==='first'&&!b.notified&&b.issue_basis!=='direct_payment'&&!s.allocations.some(a=>a.invoice_id===b.id&&!a.reversed_at),'此帳款請使用既有通知／款項調整流程',409);must(c.confirmed===true&&text(c.evidence),'請確認報價與來源');positive(c.amount_twd);const invoicedOrder=order(s,b.order_id),expected=invoicedOrder.group_id===BENEFIT_GROUP?invoicedOrder.items.reduce((n,l)=>n+l.purchased*l.unit_price_twd,0):invoicedOrder.goods_twd;must(c.amount_twd===expected,'金額須與已核對的訂單商品款一致');
+  const b=invoice(s,c.invoice_id);must(b.phase==='first'&&!b.notified&&b.issue_basis!=='direct_payment'&&!s.allocations.some(a=>a.invoice_id===b.id&&!a.reversed_at),'此帳款請使用既有通知／款項調整流程',409);must(c.confirmed===true&&text(c.evidence),'請確認報價與來源');positive(c.amount_twd);const invoicedOrder=order(s,b.order_id);must(!invoicedOrder.ready_single_payment,'台灣現貨帳款請依原認領配送方式核定',409);const expected=invoicedOrder.group_id===BENEFIT_GROUP?invoicedOrder.items.reduce((n,l)=>n+l.purchased*l.unit_price_twd,0):invoicedOrder.goods_twd;must(c.amount_twd===expected,'金額須與已核對的訂單商品款一致');
   if(!b.finalized){const deadline=text(c.due_at,60)||b.due_at;must(deadline&&Number.isFinite(Date.parse(deadline))&&Date.parse(deadline)>Date.parse(now),'核定舊帳款時須設定未來的付款期限');b.due_at=deadline;}
   b.amount_twd=c.amount_twd;b.finalized=true;b.evidence=text(c.evidence,2000);changed.push(b.order_id);break;
  }
@@ -383,11 +386,15 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   must(!s.invoices.some(b=>b.order_id===o.id&&b.phase==='first'&&b.status!=='void'),'此訂單已有一補帳款，不可重複建立',409);
   must(o.items.length>0&&o.items.every(l=>l.purchased===l.quantity&&l.quantity>0),'須所有品項已實際購得，未購得品項請勿提前請款');
   must(o.items.every(l=>o.ready_inventory===true?(s.ready_claims||[]).some(x=>x.order_id===o.id&&x.item_id===l.id&&x.status==='confirmed'&&x.quantity===l.quantity&&(s.ready_stock||[]).some(stock=>stock.id===x.stock_id&&stock.official_order_id)): (s.purchases||[]).reduce((sum,p)=>sum+(p.items||[]).filter(x=>x.order_id===o.id&&x.item_id===l.id).reduce((n,x)=>n+x.quantity,0),0)>=l.quantity),'缺少對應的官方採購紀錄，不能僅憑狀態建立應收');
-  const expected=o.items.reduce((sum,l)=>sum+l.quantity*l.unit_price_twd,0);
-  positive(expected);must(c.amount_twd===expected,'金額須與實際購得商品款一致');
+  const merchandise=o.items.reduce((sum,l)=>sum+l.quantity*l.unit_price_twd,0);
+  positive(merchandise);
+  const delivery=o.ready_single_payment?readyTaiwanDelivery(o.application?.delivery_method):null;
+  must(!o.ready_single_payment||delivery,'台灣現貨的配送方式未核實，不能建立帳款');
+  const expected=merchandise+(delivery?.mode==='prepaid'?delivery.amount_twd:0);
+  positive(expected);must(c.amount_twd===expected,delivery?'金額須與台灣現貨商品款及應收配送費合計一致':'金額須與實際購得商品款一致');
   const due=text(c.due_at,60)||g?.payment_due_at;
   must(due&&Number.isFinite(Date.parse(due)),'請確認付款期限');
-  const b={id:'first:'+o.id,order_id:o.id,phase:'first',amount_twd:expected,channel:o.first_channel||'transfer',finalized:true,status:'open',notified:false,due_at:due,carry_twd:0,evidence:text(c.evidence,2000),created_at:now};
+  const b={id:'first:'+o.id,order_id:o.id,phase:'first',amount_twd:expected,channel:o.first_channel||'transfer',finalized:true,status:'open',notified:false,due_at:due,carry_twd:0,evidence:text(c.evidence,2000),created_at:now,...(delivery?{ready_delivery:delivery,...(delivery.mode==='prepaid'?{costs:[{kind:'domestic',amount_twd:delivery.amount_twd}]}:{})}:{})};
   s.invoices.push(b);changed.push(o.id);result={invoice_id:b.id,amount_twd:expected,notice_created:false};break;
  }
  case 'first_invoice_partial_purchase_issue':{

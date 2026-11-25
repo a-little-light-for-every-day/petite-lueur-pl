@@ -46,6 +46,7 @@
      if(!el('ageConfirmed').checked||!el('termsAccepted').checked||!el('noAbandonConfirmed').checked)throw Error('請確認成年、購物須知與訂購約定');
      const preference=window.plStarBonusDraft?window.plStarBonusDraft():null;
      const groups=new Map();for(const line of cart){const p=typeof productById==='function'?productById(line.productId):null;if(!p?.campaignCode)throw Error('部分商品團次尚未核實，請重新整理後確認');if(!groups.has(p.campaignCode))groups.set(p.campaignCode,[]);groups.get(p.campaignCode).push({product_id:line.productId,quantity:line.quantity});}
+     if(groups.has('PL-READY-TAIWAN')&&delivery==='黑貓宅急便－抵台後併入第二次付款')throw Error('台灣現貨沒有二補，請選賣貨便、交貨便或黑貓運費到付。');
      busy=true;btn.disabled=true;send.disabled=true;btn.textContent='正在驗證與送出…';show('');
      if(!token||verifiedEmail!==e){let restored=false;if(base===location.origin){try{const session=await request('/api/auth/session');restored=session.email?.toLowerCase()===e;}catch{}}
       if(!restored){if(requestedEmail!==e||!/^\d{6}$/.test(value('plInlineOtp')))throw Error('請先寄送並填寫這個 Email 的六位數驗證碼');const verified=await request('/api/auth/verify-code',{email:e,code:value('plInlineOtp')});token=verified.token;}verifiedEmail=e;
@@ -57,7 +58,7 @@
      const notices=['訂購申請已送出！編號：'+completed.join('、')+'。'];
      if(receipts.some(r=>r.status==='waitlisted'))notices.push('候補訂單尚未取得採購名額，請等候後續通知，暫無須付款。');
      if(receipts.some(r=>r.group_id==='WEVERSE-PLAVE-STARTRACE-261106'&&r.status!=='waitlisted'))notices.push('一販未買到的品項將保留至官方二販（如有）；成功購得後才通知第一階段付款，運費於二補結算。兩販未得或無二販則另公告處理時間。');
-     if(receipts.some(r=>r.group_id==='PL-READY-TAIWAN'))notices.push('台灣現貨已保留，待主購確認付款；售價已含國際運費，台灣配送另計，不再收二補。');
+     if(receipts.some(r=>r.group_id==='PL-READY-TAIWAN'))notices.push('台灣現貨已保留，待主購確認付款；國際運費已含於售價。賣貨便運費併入一次付款，到付運費由物流端收取，不另收二補。');
      if(receipts.some(r=>['PL-READY-JAPAN','PL-READY-PREORDER'].includes(r.group_id)))notices.push('已購入商品認領申請已保留，待主購核對後通知付款，後續運費二補另計。');
      if(receipts.some(r=>!r.direct_payment&&r.status!=='waitlisted'&&r.group_id!=='WEVERSE-PLAVE-STARTRACE-261106'&&!r.group_id.startsWith('PL-READY-')))notices.push('一般預購將於結單後提供第一階段付款通知，運費另於二補核算。');
      document.getElementById('plDirectPayment')?.remove();
