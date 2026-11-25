@@ -50,7 +50,9 @@
      const notices=['訂購申請已送出！編號：'+completed.join('、')+'。'];
      if(receipts.some(r=>r.status==='waitlisted'))notices.push('候補訂單尚未取得採購名額，請等候後續通知，暫無須付款。');
      if(receipts.some(r=>r.group_id==='WEVERSE-PLAVE-STARTRACE-261106'&&r.status!=='waitlisted'))notices.push('一販未買到的品項將保留至官方二販（如有）；成功購得後才通知第一階段付款，運費於二補結算。兩販未得或無二販則另公告處理時間。');
-     if(receipts.some(r=>!r.direct_payment&&r.status!=='waitlisted'&&r.group_id!=='WEVERSE-PLAVE-STARTRACE-261106'))notices.push('一般預購將於結單後提供第一階段付款通知，運費另於二補核算。');
+     if(receipts.some(r=>r.group_id==='PL-READY-TAIWAN'))notices.push('台灣現貨已保留，待主購確認付款；售價已含國際運費，台灣配送另計，不再收二補。');
+     if(receipts.some(r=>['PL-READY-JAPAN','PL-READY-PREORDER'].includes(r.group_id)))notices.push('已購入商品認領申請已保留，待主購核對後通知付款，後續運費二補另計。');
+     if(receipts.some(r=>!r.direct_payment&&r.status!=='waitlisted'&&r.group_id!=='WEVERSE-PLAVE-STARTRACE-261106'&&!r.group_id.startsWith('PL-READY-')))notices.push('一般預購將於結單後提供第一階段付款通知，運費另於二補核算。');
      document.getElementById('plDirectPayment')?.remove();
      if(hasDirectPayment){
       notices.push('請到「我的訂單」選擇付款方式，查看一補金額、期限及收款資料，付款後請回報。');

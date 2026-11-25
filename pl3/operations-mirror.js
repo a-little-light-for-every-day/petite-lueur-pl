@@ -1,3 +1,4 @@
+import{readyAvailable}from './ready-inventory.js';
 import{loadOperations}from'./operations-store.js';import{balance,credit,operatingStatus}from'./operations-domain.js';
 import {benefitCampaignProjection} from './benefit-sync-projection.js';
 import {readStarTrace,readStarTraceAudit} from './star-trace-store.js';
@@ -10,6 +11,10 @@ export const operationsMirrorEnabled=env=>env.PL3_OPS_SYNC_ENABLED==='true'&&!!e
 const sourceId=o=>String(o.source_url||'').replace(/-/g,'').match(/[a-f0-9]{32}/i)?.[0]||null;
 export function operationsMirrorDocuments(s,starTrace=null,starTraceAudit=[],{includeCampaigns=true}={}){
  const docs=s.orders.map(o=>{const invoices=s.invoices.filter(b=>b.order_id===o.id).map(b=>({...b,allocated_twd:s.allocations.filter(a=>a.invoice_id===b.id&&!a.reversed_at).reduce((n,a)=>n+a.amount_twd,0),outstanding_twd:balance(s,b)})),ids=invoices.map(b=>b.id),allocations=s.allocations.filter(a=>ids.includes(a.invoice_id)),receiptIds=[...new Set(allocations.map(a=>a.receipt_id))];return {record_id:o.id,kind:'order',source_id:sourceId(o),source_revision:o.source_revision||null,document:{order:{...o,...(o.group_id==='WEVERSE-PLAVE-STARTRACE-261106'?{star_trace_sale:s.groups.find(g=>g.id===o.group_id)?.sale_phase||'intake'}:{}),...((s.config.benefit_campaigns||[]).some(p=>p.entries.some(e=>e.order_id===o.id))?{benefit_campaigns:(s.config.benefit_campaigns||[]).filter(p=>p.entries.some(e=>e.order_id===o.id)).map(p=>({id:p.id,title:p.title,threshold_krw:50000,entries:p.entries.filter(e=>e.order_id===o.id),preference:p.preferences[o.email?.trim().toLowerCase()||'order:'+o.id]||null,tickets:(p.tickets||[]).filter(t=>t.order_ids.includes(o.id)),drawn_at:p.drawn_at||null}))}:{})},status:operatingStatus(s,o),invoices,allocations,receipts:s.receipts.filter(r=>receiptIds.includes(r.id)).map(r=>({...r,unallocated_credit_twd:credit(s,r)})),refunds:s.refunds.filter(r=>receiptIds.includes(r.receipt_id)),notices:s.notices.filter(n=>n.order_ids.includes(o.id)).map(({id,kind,status,version,gmail_message_id,gmail_thread_id,sent_at,error_code,invoice_ids})=>({id,kind,status,version,gmail_message_id,gmail_thread_id,sent_at,error_code,invoice_ids})),purchases:s.purchases.filter(p=>p.items.some(i=>i.order_id===o.id)).map(p=>({...p,items:p.items.filter(i=>i.order_id===o.id),allocation_history:(p.allocation_history||[]).filter(a=>a.items.some(i=>i.order_id===o.id)).map(a=>({...a,items:a.items.filter(i=>i.order_id===o.id)}))})),shipments:s.shipments.filter(p=>p.items.some(i=>i.order_id===o.id))}};});
+ for(const stock of s.ready_stock||[]){
+  const claims=(s.ready_claims||[]).filter(x=>x.stock_id===stock.id).map(x=>({...x}));
+  docs.push({record_id:'inventory:'+stock.id,kind:'inventory',source_id:null,source_revision:null,document:{stock:{...stock,available:readyAvailable(s,stock)},claims}});
+ }
  for(const r of s.service_requests||[])docs.push({record_id:'request:'+r.id,kind:'request',source_id:sourceId(r),source_revision:r.source_revision||null,document:{request:r}});
  for(const campaign of includeCampaigns?s.config.benefit_campaigns||[]:[]){
   const projection=benefitCampaignProjection(s,campaign);

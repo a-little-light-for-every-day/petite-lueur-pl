@@ -1,3 +1,4 @@
+import{readyPublicCatalog,isReadyCampaign}from './ready-inventory.js';
 import {reportMailFailure} from "./mail-failure-alert.js";
 import {operationsMailMessageId} from './operations-mail.js';
 import{BENEFIT_GROUP,normalizeBenefitPreference,benefitEstimate}from './benefit-checkout.js';
@@ -10,7 +11,7 @@ CREATE TABLE IF NOT EXISTS pl_ops_commands(id TEXT PRIMARY KEY,request_hash TEXT
 CREATE TABLE IF NOT EXISTS pl_ops_mail(id TEXT PRIMARY KEY,notice_id TEXT NOT NULL UNIQUE,snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN('queued','sending','sent','failed','unknown','void')),approved_by TEXT NOT NULL,approved_at TEXT NOT NULL,gmail_message_id TEXT,gmail_thread_id TEXT,error_code TEXT,claimed_at TEXT,sent_at TEXT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS pl_ops_attachments(id TEXT PRIMARY KEY,name TEXT NOT NULL,mime_type TEXT NOT NULL,size_bytes INTEGER NOT NULL,sha256 TEXT NOT NULL,base64_data TEXT NOT NULL,created_by TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP);`;
 export const opsError=(m,status=400)=>Object.assign(new Error(m),{status});
-export const entityKinds=['service_requests','products','groups','orders','invoices','receipts','allocations','notices','purchases','shipments','stock_lots','refunds','reports'];
+export const entityKinds=['service_requests','products','groups','orders','invoices','receipts','allocations','notices','purchases','shipments','stock_lots','refunds','reports','ready_stock','ready_claims'];
 const entitySchema="CREATE TABLE IF NOT EXISTS pl_ops_entities(kind TEXT NOT NULL,id TEXT NOT NULL,document_json TEXT NOT NULL CHECK(json_valid(document_json)),updated_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(kind,id));CREATE TABLE IF NOT EXISTS pl_ops_entity_history(command_id TEXT NOT NULL,kind TEXT NOT NULL,entity_id TEXT NOT NULL,version INTEGER NOT NULL,before_json TEXT,after_json TEXT,actor TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(command_id,kind,entity_id));";
 const hash=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 export async function installOperations(env){for(const statement of (schema+entitySchema+mirrorSchema).split(';').map(x=>x.trim()).filter(Boolean))await env.DB.prepare(statement).run();await env.DB.prepare("INSERT OR IGNORE INTO pl_ops_state(id,document_json) VALUES('main',?)").bind(JSON.stringify(newOperations())).run();return {ok:true};}
@@ -23,12 +24,12 @@ export async function loadOperations(env){
 }
 export async function loadCatalogState(env){
  const {results}=await env.DB.prepare(`SELECT 'state' AS kind,id,document_json FROM pl_ops_state WHERE id='main'
-  UNION ALL SELECT kind,id,document_json FROM pl_ops_entities WHERE kind IN ('groups','products','orders') ORDER BY kind,id`).all();
+  UNION ALL SELECT kind,id,document_json FROM pl_ops_entities WHERE kind IN ('groups','products','orders','ready_stock','ready_claims') ORDER BY kind,id`).all();
  const row=results.find(row=>row.kind==='state');
  if(!row)throw opsError('營運資料尚未初始化',503);
  const meta=JSON.parse(row.document_json);
- if(Array.isArray(meta.groups))return {groups:meta.groups,products:meta.products||[],orders:meta.orders||[]};
- const state={groups:[],products:[],orders:[]};
+ if(Array.isArray(meta.groups))return {groups:meta.groups,products:meta.products||[],orders:meta.orders||[],ready_stock:meta.ready_stock||[],ready_claims:meta.ready_claims||[]};
+ const state={groups:[],products:[],orders:[],ready_stock:[],ready_claims:[]};
  for(const row of results)if(row.kind!=='state')state[row.kind].push(JSON.parse(row.document_json));
  return state;
 }
@@ -163,7 +164,20 @@ export function publicOperationsCatalog(state){
  const products=(state.products||[]).filter(p=>p.published&&(!p.image_url||p.image_official)&&p.status==='available'&&(p.shipping_units_confirmed!==false||p.manual_review_required===true||groups.some(g=>g.id===p.group_id&&g.direct_payment===true))&&groups.some(g=>g.id===p.group_id)&&remainingGroupCapacity(state,p.group_id)!==0&&remainingProductCapacity(state,p)!==0);
  return {ok:true,groups:groups.filter(g=>products.some(p=>p.group_id===g.id)).map(({id,title,deadline,direct_payment})=>({id,title,deadline,...(direct_payment?{direct_payment:true}:{})})),products:products.map(product=>{const {id,group_id,name,product_type,sku,variant,price_twd,image_url,source_url,shipping_units_confirmed,manual_review_required}=product;return {id,group_id,name,product_type,sku,variant,price_twd,quantity_limit:publicProductQuantityLimit(state,product),image_url,source_url,shipping_pending:shipping_units_confirmed===false,manual_review_required:shipping_units_confirmed===false&&manual_review_required===true&&!groups.some(g=>g.id===group_id&&g.direct_payment===true)};})};
 }
+export {readyPublicCatalog};
+export async function claimReadyInventory(body,email,env){
+ if(!/^[a-zA-Z0-9_-]{16,100}$/.test(body.key||''))throw opsError('申請識別碼無效');
+ if(body.adult_confirmed!==true||body.terms_confirmed!==true)throw opsError('請確認成年及購物須知');
+ const command={type:'ready_claim',email,name:body.name,group_id:body.group_id,items:body.items,application:{contact:String(body.contact||'').slice(0,200),delivery_method:String(body.delivery_method||'').slice(0,200)},acceptance:{adult_confirmed:true,terms_confirmed:true,terms_version:'PL3-ready-stock-20261108',accepted_at:new Date().toISOString()}};
+ const identity={...command,acceptance:{adult_confirmed:true,terms_confirmed:true,terms_version:'PL3-ready-stock-20261108'}};
+ for(let attempt=0;attempt<4;attempt++){
+  const current=await loadOperations(env);
+  try{return await executeOperation({key:'ready-claim:'+body.key,version:current.version,command},email,env,{requestIdentity:identity});}
+  catch(error){if(error.status!==409||attempt===3)throw error;}
+ }
+}
 export async function checkoutOperations(body,email,env){
+ if(isReadyCampaign(body.group_id))return claimReadyInventory({...body,items:(body.items||[]).map(x=>({stock_id:x.product_id,quantity:x.quantity}))},email,env);
  if(!/^[a-zA-Z0-9_-]{16,100}$/.test(body.key||''))throw opsError('訂單識別碼無效');
  if(!Array.isArray(body.items)||!body.items.length||body.items.length>50||new Set(body.items.map(x=>x.product_id)).size!==body.items.length)throw opsError('商品選擇無效');
  const preference=body.group_id===BENEFIT_GROUP?normalizeBenefitPreference(body.benefit_preference):null;

@@ -7,7 +7,7 @@ import{operationsMirrorStatus,drainOperationsMirror,reviewOperationsConflict}fro
 import{exportOperationsBackup,restoreOperationsBackup,verifyOperationsBackup}from './operations-backup.js';
 import{customerServiceView}from './operations-services.js';
 import {readApprovedLegacyCatalog,planLegacyCatalogImport,legacyProductDraft} from './catalog-source.js';
-import { checkoutOperations,publicOperationsCatalog,installOperations,operationsView,executeOperation,importOperations,sendQueuedNotice,recoverMailClaims,loadOperations,loadCatalogState,saveOperationsAttachment } from "./operations-store.js";
+import { checkoutOperations,claimReadyInventory,readyPublicCatalog,publicOperationsCatalog,installOperations,operationsView,executeOperation,importOperations,sendQueuedNotice,recoverMailClaims,loadOperations,loadCatalogState,saveOperationsAttachment } from "./operations-store.js";
 import { sendOperationsMail,gmailAccess } from "./operations-mail.js";
 import {runOwnerMailTest,ownerMailTestStatus,validMailTestId} from "./owner-mail-test.js";
 import { balance,applyOperation,operatingStatus } from "./operations-domain.js";
@@ -416,6 +416,8 @@ export default {
         const bytes=Uint8Array.from(atob(row.base64_data),c=>c.charCodeAt(0));
         return new Response(bytes,{headers:{'Content-Type':row.mime_type,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}});
       }
+      if(url.pathname==="/api/operations/ready-catalog"&&request.method==="GET")return response(readyPublicCatalog(await loadCatalogState(env)),200,origin);
+      if(url.pathname==="/api/operations/ready-claim"&&request.method==="POST")return response(await claimReadyInventory(await jsonBody(request),await authorizedEmail(request,env),env),200,origin);
       if(url.pathname==="/api/operations/catalog"&&request.method==="GET")return response(publicOperationsCatalog(await loadCatalogState(env)),200,origin);
       if(url.pathname==="/api/operations/japan-news"&&request.method==="GET")return response({ok:true,items:await listJapanNews(env,{publicOnly:true})},200,origin);
       if(url.pathname==="/api/operations/checkout"&&request.method==="POST")return response(await checkoutOperations(await jsonBody(request),await authorizedEmail(request,env),env),200,origin);
