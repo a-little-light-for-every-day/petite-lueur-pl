@@ -1,3 +1,4 @@
+export const QA_BUYERS=Object.freeze(['pl3-qa-buyer1@example.invalid','pl3-qa-buyer2@example.invalid']);
 const encoder = new TextEncoder();
 
 function fail(message,status) {
@@ -19,7 +20,7 @@ export async function authorizeQaOtp(env,email,request) {
   if(env.PL3_QA_OTP_ENABLED!=="true") return false;
   if(env.PL3_PRODUCTION_CUTOVER==="true") fail("QA OTP is disabled for production cutover",403);
   const allowed=String(env.PL3_QA_OTP_EMAIL||"").trim().toLowerCase();
-  if(!allowed||email!==allowed) fail("QA test identity not allowed",403);
+  if(!allowed||!(email===allowed||allowed==='pl3-qa@example.invalid'&&QA_BUYERS.includes(email))) fail("QA test identity not allowed",403);
   const expectedSecret=String(env.PL3_QA_OTP_SECRET||"");
   if(expectedSecret.length<32) fail("QA OTP secret is not configured",503);
   const suppliedSecret=request?.headers?.get("x-pl3-qa-otp-secret")||"";

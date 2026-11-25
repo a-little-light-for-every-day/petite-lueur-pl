@@ -17,3 +17,5 @@ test('QA request carries secret only in header, refuses redirects, returns OTP o
  for(const changed of [{origin:'https://wrong.example'},{marker:null},{email:'buyer@example.invalid'},{secret:'short'}])await assert.rejects(requestQaCode({origin,marker:'1',email:QA_TEST_EMAIL,secret,fetcher,...changed}));
  assert.equal(calls,1);
 });
+
+test('QA client permits synthetic buyer, not real Gmail',async()=>{let called=false;const email='pl3-qa-buyer1@example.invalid';const fetcher=async(u,o)=>{called=true;assert.equal(JSON.parse(o.body).email,email);return new Response(JSON.stringify({ok:true,verification_code:'654321'}))};assert.deepEqual(await requestQaCode({origin,marker:'1',email,secret,fetcher}),{verification_code:'654321'});assert.equal(called,true);await assert.rejects(requestQaCode({origin,marker:'1',email:'real@gmail.com',secret,fetcher}));});

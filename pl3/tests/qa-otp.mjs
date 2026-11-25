@@ -25,3 +25,8 @@ test('QA OTP fails closed for production or missing secrets', async()=>{
   await assert.rejects(authorizeQaOtp({...baseEnv,PL3_QA_OTP_SECRET:''},'pl3-qa@example.invalid',request('')),e=>e.status===503);
   await assert.rejects(authorizeQaOtp({...baseEnv,PL3_QA_OTP_SECRET:'short'},'pl3-qa@example.invalid',request('short')),e=>e.status===503);
 });
+
+test('only the two explicit synthetic buyers may request QA codes with the same isolated operator key',async()=>{
+ for(const email of ['pl3-qa-buyer1@example.invalid','pl3-qa-buyer2@example.invalid']){assert.equal(await authorizeQaOtp(baseEnv,email,request(baseEnv.PL3_QA_OTP_SECRET)),true);await assert.rejects(authorizeQaOtp(baseEnv,email,request('wrong')),e=>e.status===401);}
+ await assert.rejects(authorizeQaOtp(baseEnv,'pl3-qa-buyer3@example.invalid',request(baseEnv.PL3_QA_OTP_SECRET)),e=>e.status===403);
+});

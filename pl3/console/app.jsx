@@ -1,4 +1,4 @@
-import{qaLoginEnabled,requestQaCode,QA_TEST_EMAIL}from './qa-login-client.js';
+import{qaLoginEnabled,requestQaCode,QA_TEST_EMAIL,QA_BUYERS}from './qa-login-client.js';
 import{ReadyInventoryDesk}from './ready-inventory.jsx';
 import { ReceiptScreenshot } from './receipt-screenshot.jsx';
 import{BENEFIT_GROUP,BENEFIT_MEMBERS,benefitEstimate}from '../benefit-checkout.js';
@@ -80,7 +80,7 @@ function Input({label,options,...p}){return <label className="field"><span>{labe
 function Tag({children}){return <span className="tag">{children}</span>}function Empty({children}){return <p className="empty">{children}</p>}function Modal({title,children,close}){return <div className="shade"><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button type="button" className="quiet" onClick={close}>關閉 ✕</button></header>{children}</section></div>}
 function Login({admin,ready}){
  const qa=qaLoginEnabled(location.origin,document.querySelector('meta[name="pl3-ready-qa-login"]')?.content);
- const[v,set]=useState({email:qa?QA_TEST_EMAIL:admin?'petitelueur.pl@gmail.com':'',code:''}),[sent,S]=useState(false),[busy,B]=useState(false),[err,E]=useState('');
+ const[v,set]=useState({email:qa?(admin?QA_TEST_EMAIL:QA_BUYERS[0]):admin?'petitelueur.pl@gmail.com':'',code:''}),[sent,S]=useState(false),[busy,B]=useState(false),[err,E]=useState('');
  return <main className="login"><div className="eyebrow">PETITE LUEUR PL</div><h1>{admin?'主購營運工作台':location.pathname==='/services'?'詢價與委託':'我的訂單'}</h1>
  <p>{qa?'隔離 QA 測試登入：不寄出 Email，不接觸正式資料。':'以Email驗證身分，安全處理訂單。'}</p>
  <form autoComplete={qa?'off':undefined} onSubmit={async e=>{e.preventDefault();B(true);E('');try{
@@ -90,7 +90,7 @@ function Login({admin,ready}){
    S(true);
   }else{const j=await api('/api/auth/verify-code',v);if(admin)await api('/api/admin/session/start',{},j.token);set(old=>({...old,code:''}));ready(j.token);}
  }catch(e){E(e.message)}finally{B(false)}}}>
- <Input label="Email" type="email" value={v.email} onChange={e=>set({...v,email:e.target.value})} disabled={sent||qa} required/>
+ {qa&&!admin?<Input label="QA 測試客人" options={QA_BUYERS.map(email=>[email,email])} value={v.email} disabled={sent} onChange={e=>set({...v,email:e.target.value,code:''} )}/>:<Input label="Email" type="email" value={v.email} onChange={e=>set({...v,email:e.target.value})} disabled={sent||qa} required/>}
  {qa&&!sent&&<label className="field"><span>QA 專用授權密鑰</span><input name="qaOtpSecret" type="password" minLength="32" autoComplete="off" spellCheck={false} required/><small>只用於本次請碼；送出即清空。不使用正式 Gmail 或正式密鑰。</small></label>}
  {sent&&<><Input label="六位數驗證碼" value={v.code} inputMode="numeric" autoComplete={qa?'off':'one-time-code'} maxLength="6" onChange={e=>set({...v,code:e.target.value})} required/>{qa&&<button type="button" className="secondary" disabled={busy} onClick={()=>{S(false);set(old=>({...old,code:''}));E('')}}>重新取得 QA 驗證碼</button>}</>}
  <button disabled={busy}>{busy?'處理中…':sent?'驗證並進入':qa?'取得 QA 驗證碼':'寄送驗證碼'}</button>{err&&<p className="error">{err}</p>}</form></main>
@@ -212,7 +212,7 @@ function Root(){
  const [ready,R]=useState(false),[token,T]=useState(''),[checked,C]=useState(false),[stepUp,U]=useState(false);
  useEffect(()=>{
   const path=admin?'/api/admin/session':'/api/auth/session';
-  api(path).then(()=>{T(admin?'':CUSTOMER_COOKIE_SESSION);R(true)}).catch(()=>{}).finally(()=>C(true));
+  api(path).then(session=>{if(!admin&&qaLoginEnabled(location.origin,document.querySelector('meta[name="pl3-ready-qa-login"]')?.content)&&!QA_BUYERS.includes(session.email))return;T(admin?'':CUSTOMER_COOKIE_SESSION);R(true)}).catch(()=>{}).finally(()=>C(true));
  },[admin]);
  useEffect(()=>{
   if(!admin||!ready)return;

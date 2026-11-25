@@ -18,16 +18,23 @@
   if(checkout){
    const el=id=>document.getElementById(id),value=id=>String(el(id)?.value||'').trim();
    let token='',verifiedEmail='',busy=false,requestedEmail='';
+   const qa=base==='https://pl3-ready-qa.petitelueur-pl.workers.dev'&&base===location.origin&&document.querySelector?.('meta[name="pl3-ready-qa-login"]')?.content==='1';
+   const qaBuyers=['pl3-qa-buyer1@example.invalid','pl3-qa-buyer2@example.invalid'];
    const send=document.createElement('button');send.type='button';send.className='softbtn';send.textContent='寄送 Email 驗證碼';
    const auth=document.createElement('div');auth.className='field';auth.innerHTML='<label for="plInlineOtp">Email 六位數驗證碼</label><input id="plInlineOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="在本頁完成驗證，不需重新選商品"><small id="plInlineAuthStatus" class="meta" role="status"></small>';auth.append(send);
    el('customerEmail').closest('.field').after(auth);
+   let qaSecret=null;
+   if(qa){
+    const label=document.createElement('label');label.textContent='QA 專用授權密鑰（僅本次請碼）';qaSecret=document.createElement('input');qaSecret.type='password';qaSecret.autocomplete='off';qaSecret.minLength=32;qaSecret.setAttribute('aria-label','QA 專用授權密鑰');label.append(qaSecret);auth.prepend(label);
+    el('customerEmail').value=qaBuyers[0];send.textContent='取得 QA 驗證碼';
+   }
    const note=document.createElement('p');note.textContent='填寫申請資料，在本頁完成 Email 驗證後直接送出；商品與排卡志願會一併保存。';checkout.prepend(note);
    const btn=el('submitOrderBtn');btn.textContent='驗證並送出訂購申請 →';
    const show=(text,kind='warn')=>{if(typeof msg==='function')msg('submitMsg',text,kind);};
-   const request=async(path,body,bearer='')=>{const same=base===location.origin;const r=await fetch(base+path,{method:body===undefined?'GET':'POST',credentials:same?'same-origin':'omit',headers:{...(body===undefined?{}:{'Content-Type':'application/json',...(same?{'X-PL3-Admin-Action':'1'}:{})}),...(bearer?{Authorization:'Bearer '+bearer}:{})},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.ok===false){if(r.status===401&&bearer){token='';verifiedEmail='';}throw Error(d.error||d.message||'目前無法完成，請稍後重試。');}return d;};
-   const email=()=>{const e=value('customerEmail').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))throw Error('請確認 Email 格式');return e;};
+   const request=async(path,body,bearer='',qaKey='')=>{if(qaKey&&(!qa||path!=='/api/auth/request-code'))throw Error('QA 請求不符合隔離條件');const same=base===location.origin;const r=await fetch(base+path,{method:body===undefined?'GET':'POST',credentials:same?'same-origin':'omit',...(qaKey?{redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'}:{}),headers:{...(body===undefined?{}:{'Content-Type':'application/json',...(same?{'X-PL3-Admin-Action':'1'}:{})}),...(bearer?{Authorization:'Bearer '+bearer}:{}),...(qaKey?{'X-PL3-QA-OTP-Secret':qaKey}:{})},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.ok===false){if(r.status===401&&bearer){token='';verifiedEmail='';}throw Error(d.error||d.message||'目前無法完成，請稍後重試。');}return d;};
+   const email=()=>{const e=value('customerEmail').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))throw Error('請確認 Email 格式');if(qa&&!qaBuyers.includes(e))throw Error('QA 客人請使用 pl3-qa-buyer1 或 pl3-qa-buyer2@example.invalid');return e;};
    el('customerEmail').addEventListener('input',()=>{document.getElementById('plDirectPayment')?.remove();token='';verifiedEmail='';requestedEmail='';el('plInlineOtp').value='';el('plInlineAuthStatus').textContent='';});
-   send.onclick=async()=>{if(busy)return;try{const e=email();send.disabled=true;await request('/api/auth/request-code',{email:e});requestedEmail=e;el('plInlineAuthStatus').textContent='驗證碼已寄出，請在下方填寫申請資料，輸入驗證碼後送出。';send.textContent='重新寄送驗證碼';}catch(e){show(e.message);}finally{send.disabled=false;}};
+   send.onclick=async()=>{if(busy||send.disabled)return;try{const e=email();send.disabled=true;if(qa){const secret=qaSecret.value;qaSecret.value='';if(secret.length<32)throw Error('請輸入 QA 專用授權密鑰');const d=await request('/api/auth/request-code',{email:e},'',secret);if(!/^\d{6}$/.test(String(d.verification_code||'')))throw Error('QA 請碼回應無效');if(email()!==e)throw Error('測試身分已變更，請重新請碼');el('plInlineOtp').value=String(d.verification_code);el('plInlineAuthStatus').textContent='QA 驗證碼已填入；不寄信。請確認訂購資料後送出。';send.textContent='重新取得 QA 驗證碼';}else{await request('/api/auth/request-code',{email:e});el('plInlineAuthStatus').textContent='驗證碼已寄出，請在下方填寫申請資料，輸入驗證碼後送出。';send.textContent='重新寄送驗證碼';}requestedEmail=e;}catch(e){show(e.message);}finally{send.disabled=false;}};
    const attemptKey=async payload=>{const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload))))).map(x=>x.toString(16).padStart(2,'0')).join('');let attempts=[];try{attempts=JSON.parse(sessionStorage.getItem('pl3-inline-attempts-v1')||'[]');}catch{}const found=attempts.find(x=>x.digest===digest);if(found)return found.key;const key=crypto.randomUUID();attempts.push({digest,key});try{sessionStorage.setItem('pl3-inline-attempts-v1',JSON.stringify(attempts.slice(-50)));}catch{}return key;};
    window.submitOrder=async()=>{
     if(busy)return;const completed=[];const receipts=[];

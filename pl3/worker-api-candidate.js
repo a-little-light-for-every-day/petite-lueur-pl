@@ -137,6 +137,7 @@ async function sendOtpViaGmail(env,to,code) {
 }
 async function otpRequest(body,env,request) {
   const email=emailOf(body.email);if(!email) fail("Invalid email");
+  if(env.PL3_QA_OTP_ENABLED==='true'&&!qaLoginPageEnabled(env,new URL(request.url).origin))fail('QA isolation required',403);
   const qaOtp=await authorizeQaOtp(env,email,request);
   requireConfig(env,"OTP_PEPPER",...(qaOtp?[]:["GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN","GMAIL_SENDER"]));
   const windowStart=new Date(Math.floor(Date.now()/3600000)*3600000).toISOString();
@@ -353,7 +354,7 @@ export default {
       if(request.method==="GET"&&["/privacy","/privacy.html"].includes(url.pathname))return new Response(privacyHtml,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"strict-origin-when-cross-origin","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'","Content-Security-Policy-Report-Only":CSP_MONITOR}});
       // Public, read-only storefront markup for the official front-door Worker.
       // The owner-only /storefront-preview diagnostic remains gated below.
-      if(url.pathname==='/public-storefront'&&request.method==='GET'){if(url.hostname!=='pl3-ready-qa.petitelueur-pl.workers.dev'||env.PL3_PRODUCTION_CUTOVER==='true')return new Response('Not found',{status:404});return new Response(storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});}
+      if(url.pathname==='/public-storefront'&&request.method==='GET'){if(url.hostname!=='pl3-ready-qa.petitelueur-pl.workers.dev'||env.PL3_PRODUCTION_CUTOVER==='true')return new Response('Not found',{status:404});return new Response(qaLoginPageEnabled(env,url.origin)?storefrontPreview.replace('</head>','<meta name="pl3-ready-qa-login" content="1"></head>'):storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});}
       // Diagnostic pages must never be served by the production-cutover worker.
       // Staging access requires an explicit flag and an authenticated owner.
       if(url.pathname==="/admin-test"&&request.method==="GET"&&env.PL3_PRODUCTION_CUTOVER!=="true"&&env.PL3_ENABLE_TEST_ROUTES==="true") {
@@ -369,7 +370,7 @@ export default {
       }
       if(url.pathname==='/storefront-preview'&&request.method==='GET'&&url.hostname==='pl3-ready-qa.petitelueur-pl.workers.dev'&&env.PL3_PRODUCTION_CUTOVER!=="true"&&env.PL3_ENABLE_TEST_ROUTES==="true"){
         await authorizedOwner(request,env);
-        return new Response(storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
+        return new Response(qaLoginPageEnabled(env,url.origin)?storefrontPreview.replace('</head>','<meta name="pl3-ready-qa-login" content="1"></head>'):storefrontPreview,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'}});
       }
       if(url.pathname==='/storefront-cutover.js'&&request.method==='GET')return new Response(storefrontCutover,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
       if(url.pathname==='/api/operations/legacy-catalog'&&request.method==='GET')return response(legacyOperationsCatalog(await loadCatalogState(env)),200,origin);
