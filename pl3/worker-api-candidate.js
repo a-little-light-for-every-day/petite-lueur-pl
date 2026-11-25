@@ -1,4 +1,5 @@
 import {reportMailFailure} from "./mail-failure-alert.js";
+import {authorizeQaOtp} from "./qa-otp.js";
 import{legacyOperationsCatalog}from './storefront-handoff.js';
 import storefrontPreview from './storefront-preview-html.js';
 import storefrontCutover from './storefront-cutover-source.js';
@@ -135,8 +136,9 @@ async function sendOtpViaGmail(env,to,code) {
   }
 }
 async function otpRequest(body,env,request) {
-  requireConfig(env,"OTP_PEPPER","GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN","GMAIL_SENDER");
   const email=emailOf(body.email);if(!email) fail("Invalid email");
+  const qaOtp=await authorizeQaOtp(env,email,request);
+  requireConfig(env,"OTP_PEPPER",...(qaOtp?[]:["GMAIL_CLIENT_ID","GMAIL_CLIENT_SECRET","GMAIL_REFRESH_TOKEN","GMAIL_SENDER"]));
   const windowStart=new Date(Math.floor(Date.now()/3600000)*3600000).toISOString();
   const latest=await env.DB.prepare("SELECT created_at FROM otp_codes WHERE email=? ORDER BY created_at DESC LIMIT 1").bind(email).first();
   if(latest&&Date.parse(String(latest.created_at).replace(" ","T")+ (String(latest.created_at).includes("Z")?"":"Z"))>Date.now()-60000)
@@ -162,6 +164,7 @@ async function otpRequest(body,env,request) {
   const expires=new Date(Date.now()+10*60000).toISOString();
   const hash=await digest(env.OTP_PEPPER+":"+email+":"+code);
   await env.DB.prepare("INSERT INTO otp_codes(id,email,code_hash,expires_at) VALUES(?,?,?,?)").bind(id,email,hash,expires).run();
+  if(qaOtp) return {ok:true,message:"QA verification code issued",verification_code:code,expires_in:600};
   try {
     await sendOtpViaGmail(env,email,code);
   } catch (error) {

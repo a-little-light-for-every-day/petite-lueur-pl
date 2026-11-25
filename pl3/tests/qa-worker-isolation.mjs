@@ -16,6 +16,10 @@ test('ready-stock QA worker is isolated from production D1, email, and sync', ()
   assert.equal(config.vars.PL3_PRODUCTION_CUTOVER, 'false');
   assert.equal(config.vars.PL3_SYNC_ALLOW_QA, 'false');
   assert.equal(config.vars.PL3_ENABLE_TEST_ROUTES, 'true');
+  assert.equal(config.vars.PL3_QA_OTP_ENABLED, 'true');
+  assert.equal(config.vars.PL3_QA_OTP_EMAIL, 'pl3-qa@example.invalid');
+  assert.equal(config.vars.PL3_QA_OTP_SECRET, undefined);
+  assert.equal(config.vars.PL3_ADMIN_EMAIL, 'pl3-qa@example.invalid');
   assert.equal(config.triggers, undefined);
   assert.equal(config.vars.GMAIL_SENDER, undefined);
   assert.equal(config.vars.PL3_SYNC_WEBHOOK_URL, undefined);
