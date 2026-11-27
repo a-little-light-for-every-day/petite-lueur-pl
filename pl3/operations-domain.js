@@ -480,6 +480,8 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
    must(Date.parse(directBill.due_at)>Date.parse(now),'本團已截止付款回報',409);
    must(c.amount_twd===balance(s,directBill),'回報金額須與一補待收金額相符');
   }
+  const serviceBill=s.invoices.find(b=>b.order_id===o.id&&b.issue_basis==='owner_service_conversion'&&b.status!=='void');
+  if(serviceBill&&reportPhase!=='second')must(balance(s,serviceBill)>0&&c.amount_twd===balance(s,serviceBill),'委託一補已核銷或回報金額與待收金額不符',409);
   const paidAt=c.paid_at==null||c.paid_at===''?null:text(c.paid_at,60);
   must(!paidAt||/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(paidAt)&&Number.isFinite(Date.parse(paidAt)),'請填有效付款日期與時間');
   s.reports=s.reports||[];

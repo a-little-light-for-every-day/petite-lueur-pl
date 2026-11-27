@@ -21,7 +21,13 @@ export function applyService(s,c,{id,now},apply){
   if(c.confirmed!==true||!text(c.name,120)||text(c.evidence,1000).length<8)fail('請填訂購姓名及已收到客人站外同意的核對依據');
   const total=r.quote.items.reduce((sum,x)=>sum+x.quantity*x.unit_price_twd,0);
   if(!Number.isSafeInteger(total)||total<=0||total!==r.quote.total_twd||total!==c.amount_twd)fail('確認金額必須與原報價一致');
-  if(!/^\d{10,16}$/.test(s.config?.payment_accounts?.bank_transfer||''))fail('尚未設定台新銀行匯款帳號');
+  if(!['unpaid','bank_confirmed'].includes(c.payment_state))fail('請先確認客人尚未付款，或已核對銀行入帳');
+  const paid=c.payment_state==='bank_confirmed';
+  if(!paid&&!/^\d{10,16}$/.test(s.config?.payment_accounts?.bank_transfer||''))fail('尚未設定台新銀行匯款帳號');
+  if(paid){
+   const at=Date.parse(c.received_at);
+   if(c.bank_confirmed!==true||c.received_amount_twd!==total||text(c.transaction_id,120).length<8||text(c.receipt_evidence,1000).length<8||!Number.isFinite(at)||at>Date.parse(now))fail('須核對銀行實際入帳時間、金額、交易識別碼及證據');
+  }
   const groupId='service:'+r.id,orderId='PL3-SVC-'+r.id;
   if(s.groups.some(x=>x.id===groupId)||s.orders.some(x=>x.id===orderId||x.service_request_id===r.id)||s.invoices.some(x=>x.order_id===orderId))fail('已存在此委託的團次、客單或帳款，請查重');
   let next=apply(s,{type:'group_save',id:groupId,title:'個別委託｜'+r.id,status:'open',payment_due_at:r.quote.payment_due_at},{id:id+':group',now}).state;
@@ -32,7 +38,12 @@ export function applyService(s,c,{id,now},apply){
   const o=next.orders.find(x=>x.id===orderId);o.service_kind=r.kind;o.service_request_id=r.id;
   next=apply(next,{type:'close_group',group_id:groupId,payment_due_at:r.quote.payment_due_at},{id:id+':close',now}).state;
   const rr=next.service_requests.find(x=>x.id===r.id);Object.assign(rr,{status:'accepted',order_id:orderId,accepted_quote_version:r.quote_version,accepted_at:now,acceptance_source:'owner_offsite_confirmation'});
-  s=next;result={request_id:r.id,order_id:orderId,invoice_id:bill.id,amount_twd:total,notice_created:false};
+  let receiptId=null;
+  if(paid){
+   const credited=apply(next,{type:'receipt_confirm',customer_email:r.email,amount_twd:total,kind:'bank_confirmed',received_at:new Date(c.received_at).toISOString(),transaction_id:text(c.transaction_id,120),evidence:text(c.receipt_evidence,1000),confirmed:true,allocations:[{invoice_id:bill.id,amount_twd:total}]},{id:id+':receipt',now});
+   next=credited.state;receiptId=credited.result.receipt_id;
+  }
+  s=next;result={request_id:r.id,order_id:orderId,invoice_id:bill.id,amount_twd:total,balance_twd:paid?0:total,receipt_id:receiptId,payment_request_notice_created:false};
  }else if(c.type==='service_customer_accept'){
   const r=owned();if(r.status!=='quoted'||!r.quote||c.quote_version!==r.quote_version||Date.parse(r.quote.expires_at)<=Date.parse(now)||!c.confirmed||!c.adult_confirmed)fail('請確認目前有效報價、成年及委託內容');if(!text(c.name,120))fail('確認正式委託時請填訂購姓名');
   const groupId='service:'+r.id;let next=apply(s,{type:'group_save',id:groupId,title:'個別委託｜'+r.id,status:'open',payment_due_at:r.quote.payment_due_at},{id:id+':group',now}).state;
