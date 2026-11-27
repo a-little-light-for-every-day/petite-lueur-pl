@@ -48,3 +48,41 @@ test('unassigned official purchases show their real reference rather than identi
  assert.match(m.action.groups[0].title,/日本官方 \/ ABC-123/);
  assert.equal(m.action.orderCount,0);
 });
+
+test('workflow filters, view-only help and destination mapping preserve original data',async()=>{
+ const {taskDestination}=await import('../console/task-dashboard-model.js');
+ const raw=[task('prepaid','PL-1','已收預付款'),task('warehouse_order','PL-1','等待國際包裹抵台'),task('settlement','PL-1','已抵台／待結算二補'),task('shipment_order','PL-2','台灣倉待出貨'),task('notice','N-1','通知待審核')];
+ const m=taskDashboardModel(state,raw,'shipping');
+ assert.equal(m.rawCount,5);assert.equal(m.action.taskCount,2);assert.equal(m.waiting.taskCount,0);
+ assert.equal(m.stages.warehouse.waiting,1);assert.equal(m.stages.notices.action,1);
+ assert.equal(taskDestination(raw[2]),'shipments');assert.equal(taskDestination(raw[0]),'orders');
+ assert.equal(taskOrderId(state,raw[1]),'PL-1');
+});
+test('do not show ready to ship until both balances permit shipment, and do not double-remind a matching payment report',async()=>{
+ const {newOperations,operationalTasks}=await import('../operations-domain.js');
+ const data=newOperations();
+ const o={id:'PL-X',status:'active',email:'someone@example.invalid',items:[{id:'line',name:'物件',quantity:2,purchased:2,overseas:2,transit:2,taiwan:1,shipped:0}]};
+ data.orders=[o];
+ data.invoices=[{id:'b1',order_id:o.id,phase:'first',status:'open',finalized:true,amount_twd:100,due_at:'2025-12-31T00:00:00Z',channel:'transfer'}];
+ const now='2026-01-01T00:00:00Z';const list=()=>operationalTasks(data,now);
+ assert.ok(list().some(t=>t.type==='warehouse_order'));
+ assert.ok(list().some(t=>t.title==='付款已逾期'));
+ assert.ok(!list().some(t=>t.type==='shipment_order'));
+ data.reports=[{id:'r1',order_id:o.id,customer_email:o.email,phase:'first',status:'pending',amount_twd:99}];
+ assert.ok(list().some(t=>t.title==='付款已逾期'));
+ data.reports[0].amount_twd=100;
+ assert.ok(!list().some(t=>t.title==='付款已逾期'));assert.ok(list().some(t=>t.type==='report'));
+ data.invoices[0].amount_twd=0;
+ assert.ok(list().some(t=>t.type==='settlement'));assert.ok(!list().some(t=>t.type==='shipment_order'));
+ data.invoices.push({id:'b2',order_id:o.id,phase:'second',status:'open',finalized:true,amount_twd:38,channel:'transfer'});
+ assert.ok(!list().some(t=>t.type==='shipment_order'));
+ data.invoices[1].channel='cod';
+ assert.equal(list().filter(t=>t.type==='shipment_order').length,1);
+});
+
+test('empty sync queue is not labeled as fully received and mixed exceptions remain visible',async()=>{
+ const {syncQueueMessage}=await import('../console/sync-queue-message.js');
+ assert.match(syncQueueMessage({enabled:true,delivered:0}),/沒有待處理.*以已確認紀錄為準/);
+ assert.match(syncQueueMessage({enabled:true,blocked:1,conflict:2}),/權限阻擋 1 筆、資料差異 2 筆/);
+ assert.equal(syncQueueMessage({enabled:true,retry:1}),null);
+});

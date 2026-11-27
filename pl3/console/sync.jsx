@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import{syncQueueMessage}from './sync-queue-message.js';
 
 function ConflictReview({api,conflicts,onResolved}){
  const [id,I]=useState(''),[review,R]=useState(null),[approved,A]=useState([]),[busy,B]=useState(false),[message,M]=useState('');
@@ -50,12 +51,8 @@ export function SyncPanel({ api }) {
     try {
       for (let i = 0; i < 100 && !stop.current; i++) {
         const s = await load();
-        if (!s.enabled) { M('同步設定尚未啟用，資料維持在營運資料庫，不會宣稱已同步。'); break; }
-        if (!s.pending && !s.retry && !s.processing) {
-          M(s.blocked ? '目的地權限不足，已停止重送；已送達紀錄保留。' :
-            s.conflict ? '其餘已送達；衝突已停止覆寫，請核對差異。' : 'Notion與試算表均已確認收件。');
-          break;
-        }
+        const message=syncQueueMessage(s);
+        if(message){M(message);break;}
         const r = await api('/api/admin/ops/sync-drain', {});
         if (!r.ok) throw Error(r.error);
         await load();
@@ -85,7 +82,7 @@ export function SyncPanel({ api }) {
         <p>{state.enabled ? '同步已啟用' : '同步尚未啟用'} · {state.records}筆客單／詢價 · 來源版本{state.source_version}</p>
         <div className="statrow">待送{state.pending} · 已確認{state.delivered} · 重試{state.retry} · 傳送中{state.processing} · 衝突{state.conflict} · 權限阻擋{state.blocked || 0}</div>
         {(state.failures || []).map((c, i) => <p className="error" key={'f' + i}>{c.record_id} · {c.destination} · {c.error_code}{c.status === 'blocked' ? '（待目的地授權）' : ''}</p>)}
-        {state.conflicts.map((c, i) => <p className="error" key={i}>{c.record_id} · {c.destination} · {c.error_code}</p>)}
+        {(state.conflicts||[]).map((c, i) => <p className="error" key={i}>{c.record_id} · {c.destination} · {c.error_code}</p>)}
       </>}
       <div className="actions">
         {state?.conflicts?.some(c => c.destination === 'sheets' && c.error_code === 'OPS_SHEET_MANUAL_EDIT') &&
@@ -100,7 +97,7 @@ export function SyncPanel({ api }) {
           }}>重新檢查來源版本差異</button>}
         {state?.blocked > 0 &&
           <button className="secondary" disabled={busy} onClick={async () => {
-            try { await api('/api/admin/ops/sync-retry-blocked', {}); M('已重新排程受阻紀錄，請先確認目的地授權已完成。'); await load(); }
+            try { await api('/api/admin/ops/sync-retry-blocked', {}); await load(); M('已重新排程受阻紀錄；是否送達仍需看同步結果。'); }
             catch (e) { M(e.message); }
           }}>完成目的地授權後重新排程</button>}
         <button className="secondary" onClick={() => load().catch(e => M(e.message))}>檢查同步狀態</button>
