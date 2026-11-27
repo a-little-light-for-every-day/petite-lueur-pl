@@ -1,5 +1,5 @@
 // A read-only projection of operationalTasks. Never change bookkeeping or the task source here.
-const WAITING_TITLES=new Set(['等待海外倉入庫','轉運品等待海外倉入庫','等待付款','貨到付款待平台撥款','等待國際包裹抵台']);
+const WAITING_TITLES=new Set(['等待海外倉入庫','轉運品等待海外倉入庫','等待付款','貨到付款待平台撥款','貨到付款尚未結清','等待國際包裹抵台']);
 const HISTORICAL_TITLES=new Set(['歷史已核對款項待補入帳證據']);
 
 export function taskCategory(state,task){

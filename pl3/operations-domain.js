@@ -676,7 +676,12 @@ export function operationalTasks(s,now=new Date().toISOString()){
   if(b.status==='void')continue;
   const due=balance(s,b);
   if(!b.finalized)add('invoice',b.id,'帳款金額待確認',b.order_id);
-  else if(due>0&&b.channel==='cod')add('invoice',b.id,'貨到付款待平台撥款',b.order_id+' · NT$'+due);
+  else if(due>0&&b.channel==='cod'){
+   const dispatched=(s.shipments||[]).some(sh=>sh.cod_claims?.some(claim=>claim.invoice_id===b.id&&claim.amount_twd>0)||
+    (!Array.isArray(sh.cod_claims)&&sh.cod_twd>0&&sh.items?.length&&sh.items.every(item=>item.order_id===b.order_id)));
+   // Dispatch does not prove buyer pickup or establish a platform payout.
+   if(dispatched)add('invoice',b.id,'貨到付款尚未結清',b.order_id+' · NT$'+due);
+  }
   else if(due>0){
    const o=s.orders.find(o=>o.id===b.order_id);
    const matching=(s.reports||[]).some(r=>r.status==='pending'&&r.order_id===b.order_id&&r.customer_email?.toLowerCase()===o?.email?.toLowerCase()&&r.amount_twd===due&&r.phase===b.phase);
