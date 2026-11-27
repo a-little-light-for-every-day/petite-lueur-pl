@@ -14,6 +14,25 @@ export function applyService(s,c,{id,now},apply){
   if(c.checkout_count!==undefined&&(!Number.isInteger(c.checkout_count)||c.checkout_count<1||c.checkout_count>50))fail('結帳筆數須為1至50');const fee=amount(c.service_fee_twd||0);if(r.kind==='ordering'&&fee!==100*(c.checkout_count||1)&&!text(c.fee_exception))fail('代下單每同站同結帳收NT$100；例外須有明確核准原因');if(fee)items.push({name:'委託服務費',sku:'SERVICE-FEE',variant:'',quantity:1,unit_price_twd:fee,shipping_units:1,fulfillment_kind:'fee'});
   const total=items.reduce((n,x)=>n+x.quantity*x.unit_price_twd,0);if(total>22000)fail('超過本單商品款上限');if(!Number.isFinite(Date.parse(c.expires_at))||Date.parse(c.expires_at)<=Date.parse(now)||!Number.isFinite(Date.parse(c.payment_due_at))||Date.parse(c.payment_due_at)<=Date.parse(now))fail('請設定有效報價及付款期限');
   r.quote={items,total_twd:total,service_fee_twd:fee,expires_at:c.expires_at,payment_due_at:c.payment_due_at,terms:text(c.terms)||'第一階段為已確認商品款／委託本金與服務費；後續實際運費及分攤另行結算。未確認款項不執行採購或代付。',evidence:text(c.evidence),fee_exception:text(c.fee_exception)};r.quote_version++;r.status='quoted';r.updated_at=now;result={request_id:r.id,quote_version:r.quote_version};
+ }else if(c.type==='service_owner_convert'){
+  const r=owned();
+  if(r.kind!=='ordering'||r.status!=='quoted'||!r.quote||r.order_id||c.quote_version!==r.quote_version)fail('只能轉換尚未成立的最新日本代下單報價');
+  if(!(Date.parse(r.quote.expires_at)>Date.parse(now))||!(Date.parse(r.quote.payment_due_at)>Date.parse(now)))fail('報價或付款期限已失效');
+  if(c.confirmed!==true||!text(c.name,120)||text(c.evidence,1000).length<8)fail('請填訂購姓名及已收到客人站外同意的核對依據');
+  const total=r.quote.items.reduce((sum,x)=>sum+x.quantity*x.unit_price_twd,0);
+  if(!Number.isSafeInteger(total)||total<=0||total!==r.quote.total_twd||total!==c.amount_twd)fail('確認金額必須與原報價一致');
+  if(!/^\d{10,16}$/.test(s.config?.payment_accounts?.bank_transfer||''))fail('尚未設定台新銀行匯款帳號');
+  const groupId='service:'+r.id,orderId='PL3-SVC-'+r.id;
+  if(s.groups.some(x=>x.id===groupId)||s.orders.some(x=>x.id===orderId||x.service_request_id===r.id)||s.invoices.some(x=>x.order_id===orderId))fail('已存在此委託的團次、客單或帳款，請查重');
+  let next=apply(s,{type:'group_save',id:groupId,title:'個別委託｜'+r.id,status:'open',payment_due_at:r.quote.payment_due_at},{id:id+':group',now}).state;
+  next=apply(next,{type:'order_save',id:orderId,group_id:groupId,email:r.email,name:text(c.name,120),items:r.quote.items,first_channel:'transfer'},{id:id+':order',now}).state;
+  next=apply(next,{type:'first_invoice_preorder_issue',order_id:orderId,amount_twd:total,due_at:r.quote.payment_due_at,evidence:text(c.evidence,1000),confirmed:true},{id:id+':invoice',now}).state;
+  const bill=next.invoices.find(x=>x.id==='first:'+orderId);
+  bill.issue_basis='owner_service_conversion';
+  const o=next.orders.find(x=>x.id===orderId);o.service_kind=r.kind;o.service_request_id=r.id;
+  next=apply(next,{type:'close_group',group_id:groupId,payment_due_at:r.quote.payment_due_at},{id:id+':close',now}).state;
+  const rr=next.service_requests.find(x=>x.id===r.id);Object.assign(rr,{status:'accepted',order_id:orderId,accepted_quote_version:r.quote_version,accepted_at:now,acceptance_source:'owner_offsite_confirmation'});
+  s=next;result={request_id:r.id,order_id:orderId,invoice_id:bill.id,amount_twd:total,notice_created:false};
  }else if(c.type==='service_customer_accept'){
   const r=owned();if(r.status!=='quoted'||!r.quote||c.quote_version!==r.quote_version||Date.parse(r.quote.expires_at)<=Date.parse(now)||!c.confirmed||!c.adult_confirmed)fail('請確認目前有效報價、成年及委託內容');if(!text(c.name,120))fail('確認正式委託時請填訂購姓名');
   const groupId='service:'+r.id;let next=apply(s,{type:'group_save',id:groupId,title:'個別委託｜'+r.id,status:'open',payment_due_at:r.quote.payment_due_at},{id:id+':group',now}).state;
