@@ -267,7 +267,7 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   if(g)Object.assign(g,data);else s.groups.push(data);result={group_id:data.id};break;
  }
  case 'order_save':{
-  const prior=s.orders.find(x=>x.id===c.id);must(!prior||!s.invoices.some(b=>b.order_id===prior.id&&(b.notified||b.issue_basis==='direct_payment'||s.allocations.some(a=>a.invoice_id===b.id))),'已通知／收款訂單不可直接改價，請以調整單處理',409);
+  const prior=s.orders.find(x=>x.id===c.id);must(!prior||!s.invoices.some(b=>b.order_id===prior.id&&(b.notified||['direct_payment','owner_service_conversion'].includes(b.issue_basis)||s.allocations.some(a=>a.invoice_id===b.id))),'已通知／收款訂單不可直接改價，請以調整單處理',409);
   const group=s.groups.find(g=>g.id===c.group_id);
   must(group?.status==='open','團次未開放建單');must(email(c.email),'請填有效Email');must(text(c.name),'請填訂購姓名');must(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=50,'請填商品明細');
   const items=c.items.map((l,i)=>({id:prior?.items?.[i]?.id||id+':'+i,name:text(l.name),sku:text(l.sku),variant:text(l.variant),quantity:positive(l.quantity),unit_price_twd:money(l.unit_price_twd),purchased:0,overseas:0,transit:0,taiwan:0,shipped:0,delivered:0,shipping_units:l.shipping_units_confirmed===false?null:positive(l.shipping_units||1),shipping_units_confirmed:l.shipping_units_confirmed!==false,fulfillment_kind:['service','fee','forwarding'].includes(l.fulfillment_kind)?l.fulfillment_kind:'physical',hold:l.hold||null}));must(items.every(x=>x.name),'商品名稱不可空白');
@@ -340,12 +340,12 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
    if(o.group_id===BENEFIT_GROUP&&confirmedGoods===0){result.blocked.push({order_id:o.id,reason:'尚無官方實購證據，不建立一補帳款'});continue;}
    let b=s.invoices.find(x=>x.order_id===o.id&&x.phase==='first');
    if(!b){if(!Number.isSafeInteger(confirmedGoods)||confirmedGoods<=0){result.blocked.push({order_id:o.id,reason:'商品款尚未確認'});continue;}b={id:'first:'+o.id,order_id:o.id,phase:'first',amount_twd:confirmedGoods,channel:o.first_channel||'transfer',finalized:true,status:'open',notified:o.notified_first===true,due_at:due,carry_twd:0};s.invoices.push(b);}
-   if(b.notified||b.issue_basis==='direct_payment'||b.channel==='cod'||balance(s,b)===0)continue;
+   if(b.notified||['direct_payment','owner_service_conversion'].includes(b.issue_basis)||b.channel==='cod'||balance(s,b)===0)continue;
    try{const n=makeNotice(s,[b.id],'payment',id+':'+o.id,now);result.drafts.push(n.id);}catch(e){result.blocked.push({order_id:o.id,reason:e.message});}
   }break;
  }
  case 'invoice_confirm':{
-  const b=invoice(s,c.invoice_id);must(b.phase==='first'&&!b.notified&&b.issue_basis!=='direct_payment'&&!s.allocations.some(a=>a.invoice_id===b.id&&!a.reversed_at),'此帳款請使用既有通知／款項調整流程',409);must(c.confirmed===true&&text(c.evidence),'請確認報價與來源');positive(c.amount_twd);const invoicedOrder=order(s,b.order_id),expected=invoicedOrder.group_id===BENEFIT_GROUP?invoicedOrder.items.reduce((n,l)=>n+l.purchased*l.unit_price_twd,0):invoicedOrder.goods_twd;must(c.amount_twd===expected,'金額須與已核對的訂單商品款一致');
+  const b=invoice(s,c.invoice_id);must(b.phase==='first'&&!b.notified&&!['direct_payment','owner_service_conversion'].includes(b.issue_basis)&&!s.allocations.some(a=>a.invoice_id===b.id&&!a.reversed_at),'此帳款請使用既有通知／款項調整流程',409);must(c.confirmed===true&&text(c.evidence),'請確認報價與來源');positive(c.amount_twd);const invoicedOrder=order(s,b.order_id),expected=invoicedOrder.group_id===BENEFIT_GROUP?invoicedOrder.items.reduce((n,l)=>n+l.purchased*l.unit_price_twd,0):invoicedOrder.goods_twd;must(c.amount_twd===expected,'金額須與已核對的訂單商品款一致');
   if(!b.finalized){const deadline=text(c.due_at,60)||b.due_at;must(deadline&&Number.isFinite(Date.parse(deadline))&&Date.parse(deadline)>Date.parse(now),'核定舊帳款時須設定未來的付款期限');b.due_at=deadline;}
   b.amount_twd=c.amount_twd;b.finalized=true;b.evidence=text(c.evidence,2000);changed.push(b.order_id);break;
  }
@@ -480,6 +480,8 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
    must(Date.parse(directBill.due_at)>Date.parse(now),'本團已截止付款回報',409);
    must(c.amount_twd===balance(s,directBill),'回報金額須與一補待收金額相符');
   }
+  const serviceBill=s.invoices.find(b=>b.order_id===o.id&&b.issue_basis==='owner_service_conversion'&&b.status!=='void');
+  if(serviceBill&&reportPhase!=='second')must(balance(s,serviceBill)>0&&c.amount_twd===balance(s,serviceBill),'委託一補已核銷或回報金額與待收金額不符',409);
   const paidAt=c.paid_at==null||c.paid_at===''?null:text(c.paid_at,60);
   must(!paidAt||/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(paidAt)&&Number.isFinite(Date.parse(paidAt)),'請填有效付款日期與時間');
   s.reports=s.reports||[];

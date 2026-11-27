@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applyOperation,newOperations} from '../operations-domain.js';
+import {paymentInstructionsFor} from '../payment-instructions.js';
+import {customerServiceView} from '../operations-services.js';
+const now='2026-01-01T00:00:00Z';
+const expires_at='2026-01-02T00:00:00Z',payment_due_at='2026-01-03T00:00:00Z';
+const request_id='example_service', email='buyer@example.invalid';
+const conversion={type:'service_owner_convert',request_id,quote_version:1,amount_twd:1700,name:'Fixture',payment_state:'unpaid',evidence:'LINE example previous confirmation',confirmed:true};
+function quote(){
+ let state=newOperations();state.config.payment_accounts={bank_transfer:'000000000001'};
+ state=applyOperation(state,{type:'service_request',kind:'ordering',product_url:'https://example.invalid/item',description:'Fixture',quantity:2,authenticated_email:email},{id:request_id,now}).state;
+ return applyOperation(state,{type:'service_quote',request_id,items:[{name:'Fixture',quantity:2,unit_price_twd:800}],service_fee_twd:100,checkout_count:1,expires_at,payment_due_at,evidence:'fixture quote evidence',confirmed:true},{id:'quote',now}).state;
+}
+test('owner conversion preserves quote lines, exposes one unpaid account bill and sends nothing',()=>{
+ const original=quote();
+ const {state,result}=applyOperation(original,conversion,{id:'convert',now});
+ assert.equal(original.orders.length,0);
+ assert.equal(state.orders.length,1);
+ assert.equal(state.orders[0].goods_twd,1700);
+ assert.equal(state.orders[0].email,email);
+ assert.equal(state.orders[0].items.length,2);
+ assert.equal(state.orders[0].items[1].fulfillment_kind,'fee');
+ assert.equal(state.orders[0].acceptance?.adult_confirmed??false,false);
+ assert.equal(state.invoices.length,1);
+ assert.equal(state.invoices[0].amount_twd,1700);
+ assert.equal(state.invoices[0].notified,false);
+ assert.equal(state.invoices[0].due_at,payment_due_at);
+ assert.equal(state.notices.length,0);
+ assert.equal(state.receipts.length,0);
+ assert.equal(state.allocations.length,0);
+ assert.equal(state.purchases.length,0);
+ assert.equal(paymentInstructionsFor(state,state.orders[0],state.invoices[0],Date.parse(now)).length,1);
+ assert.equal(paymentInstructionsFor(state,state.orders[0],state.invoices[0],Date.parse(payment_due_at)).length,0);
+ assert.equal(customerServiceView(state,email)[0].order_id,result.order_id);
+ assert.equal(customerServiceView(state,'other@example.invalid').length,0);
+ assert.throws(()=>applyOperation(state,conversion,{id:'retry',now}));
+ assert.throws(()=>applyOperation(state,{type:'service_customer_accept',request_id,authenticated_email:email,quote_version:1,name:'Fixture',confirmed:true,adult_confirmed:true},{id:'later',now}));
+ const again=applyOperation(state,{type:'close_group',group_id:state.orders[0].group_id,payment_due_at},{id:'reclose',now}).state;
+ assert.equal(again.notices.length,0);assert.equal(again.invoices.length,1);
+});
+test('owner conversion rejects changed, expired, incomplete or previously accepted quote',()=>{
+ const original=quote();
+ for(const c of [{quote_version:2},{amount_twd:1701},{confirmed:false},{evidence:'x'}])assert.throws(()=>applyOperation(original,{...conversion,...c},{id:'invalid',now}));
+ assert.throws(()=>applyOperation(original,conversion,{id:'expired',now:expires_at}));
+ const without=structuredClone(original);delete without.config.payment_accounts;assert.throws(()=>applyOperation(without,conversion,{id:'bank',now}));
+ const accepted=applyOperation(original,{type:'service_customer_accept',request_id,authenticated_email:email,quote_version:1,name:'Fixture',confirmed:true,adult_confirmed:true},{id:'accepted',now}).state;
+ assert.throws(()=>applyOperation(accepted,conversion,{id:'duplicate',now}));
+});
+
+test('existing bank payment settles the original quote atomically without exposing another payment request',()=>{
+ const original=quote();
+ const paid={...conversion,payment_state:'bank_confirmed',bank_confirmed:true,received_amount_twd:1700,received_at:'2025-12-31T23:30:00Z',transaction_id:'fixture-bank-0001',receipt_evidence:'verified bank deposit fixture'};
+ for(const broken of [{payment_state:'awaiting_bank'},{bank_confirmed:false},{received_amount_twd:1699},{received_at:expires_at},{transaction_id:''}])assert.throws(()=>applyOperation(original,{...paid,...broken},{id:'reject',now}));
+ assert.equal(original.orders.length,0);
+ assert.equal(original.receipts.length,0);
+ const {state,result}=applyOperation(original,paid,{id:'settled',now});
+ assert.equal(result.balance_twd,0);
+ assert.equal(state.receipts.length,1);assert.equal(state.allocations.length,1);
+ assert.equal(state.allocations[0].invoice_id,state.invoices[0].id);
+ assert.equal(state.allocations[0].amount_twd,1700);
+ assert.equal(state.notices.length,1);assert.equal(state.notices[0].kind,'first-payment-confirmed');assert.equal(state.notices[0].status,'draft');
+ assert.deepEqual(paymentInstructionsFor(state,state.orders[0],state.invoices[0],Date.parse(now)),[]);
+ const duplicated=structuredClone(original);duplicated.receipts=state.receipts;
+ assert.throws(()=>applyOperation(duplicated,paid,{id:'already-recorded',now}),/已入帳/);
+ assert.equal(duplicated.orders.length,0);assert.equal(duplicated.invoices.length,0);
+});
+test('customer can report owner-issued unpaid one-time bill and owner then verifies without adding a second bill',()=>{
+ const opened=applyOperation(quote(),conversion,{id:'open',now}).state;
+ const {id:order_id}=opened.orders[0];const invoice_id=opened.invoices[0].id;
+ const report={type:'payment_report',order_id,phase:'first',amount_twd:1700,method:'銀行匯款',last5:'12345',paid_at:new Date(now).toISOString(),authenticated_email:email};
+ assert.throws(()=>applyOperation(opened,{...report,authenticated_email:'other@example.invalid'},{id:'foreign',now}));
+ const waiting=applyOperation(opened,report,{id:'report',now}).state;
+ assert.equal(waiting.receipts.length,0);
+ const verified=applyOperation(waiting,{type:'receipt_confirm',report_id:'report',confirmed:true,customer_email:email,kind:'bank_confirmed',amount_twd:1700,transaction_id:'fixture-bank-0002',evidence:'verified synthetic deposit',allocations:[{invoice_id,amount_twd:1700}]},{id:'settle',now}).state;
+ assert.equal(verified.reports[0].status,'confirmed'); assert.equal(verified.invoices.length,1);
+ assert.deepEqual(paymentInstructionsFor(verified,verified.orders[0],verified.invoices[0],Date.parse(now)),[]);
+ assert.equal(verified.notices.length,1);assert.equal(verified.notices[0].kind,'first-payment-confirmed');assert.equal(verified.notices[0].status,'draft');
+ assert.throws(()=>applyOperation(verified,report,{id:'again',now}),/已核銷/);
+});
