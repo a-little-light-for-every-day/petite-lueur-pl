@@ -35,7 +35,7 @@ export function groupScope(state, groupId = '') {
  const matchesTask = t => {
   if (!groupId) return true;
   if (t.type === 'group' || t.type === 'star_trace') return t.object_id === groupId;
-  if (t.type === 'order') return containsOrder(t.object_id);
+  if (['order','prepaid','settlement','warehouse_order','shipment_order'].includes(t.type)) return containsOrder(t.object_id);
   if (t.type === 'invoice') return invoiceIds.has(t.object_id);
   if (t.type === 'report') return reports.some(r => r.id === t.object_id);
   if (t.type === 'notice') return notices.some(n => n.id === t.object_id);

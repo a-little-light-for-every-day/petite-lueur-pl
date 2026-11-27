@@ -24,3 +24,9 @@
 .task-order>.task:hover,.task-order>summary:hover{background:#f9f5f8}
 .task-order>.task:focus-visible{outline-offset:-2px}
 @media(max-width:760px){.task-overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.task-overview-card{padding:12px 8px}.task-overview-card>span,.task-overview-card small{font-size:10px}.task-overview-card strong{font-size:22px}.task-category{padding:14px}.task-category-heading{align-items:flex-start}.task-category-heading>strong{white-space:normal;text-align:right}.task-order>summary{align-items:flex-start}.task-order>summary>span{white-space:normal;text-align:right}.task-order>.task{padding-left:18px}}
+
+.workflow-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.workflow-nav button{border:1px solid var(--line);background:#fff;color:#4b3a48;padding:9px 12px;border-radius:8px;min-height:40px}
+.workflow-nav button[aria-pressed="true"]{background:#6e4d62;color:#fff;border-color:#6e4d62}
+.task-open-order{margin:4px 0 8px 18px}
+@media(max-width:600px){.workflow-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.workflow-nav button{min-height:44px}}
