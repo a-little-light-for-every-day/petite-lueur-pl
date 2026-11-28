@@ -1,9 +1,9 @@
 // Customer-facing intake contains no address, phone, payment proof, or banking credentials.
 export const SERVICE_KINDS={proxy:'日本代購',ordering:'日本網站代下單',payment:'日本代付',korea:'韓國代刷／代付',forwarding:'代收／轉運'};
-const fail=m=>{throw Object.assign(Error(m),{status:400})};
+const fail=(m,status=400)=>{throw Object.assign(Error(m),{status})};
 const text=(x,n=2000)=>String(x||'').trim().slice(0,n);
 const amount=n=>{if(!Number.isSafeInteger(n)||n<0)fail('金額須為非負整數');return n};
-export function applyService(s,c,{id,now},apply){
+export function applyService(s,c,{id,now,sameReceiptReference},apply){
  s.service_requests=s.service_requests||[];let result={};const owned=()=>{const r=s.service_requests.find(r=>r.id===c.request_id);if(!r)fail('找不到申請');if(c.type.startsWith('service_customer_')&&r.email!==c.authenticated_email)fail('禁止操作他人申請');return r};
  if(c.type==='service_request'){
   if(!SERVICE_KINDS[c.kind]||!c.authenticated_email)fail('服務類型或身分無效');let u;try{u=new URL(c.product_url)}catch{fail('請填商品或委託來源網址')}if(u.protocol!=='https:')fail('請使用HTTPS商品來源');
@@ -14,6 +14,41 @@ export function applyService(s,c,{id,now},apply){
   if(c.checkout_count!==undefined&&(!Number.isInteger(c.checkout_count)||c.checkout_count<1||c.checkout_count>50))fail('結帳筆數須為1至50');const fee=amount(c.service_fee_twd||0);if(r.kind==='ordering'&&fee!==100*(c.checkout_count||1)&&!text(c.fee_exception))fail('代下單每同站同結帳收NT$100；例外須有明確核准原因');if(fee)items.push({name:'委託服務費',sku:'SERVICE-FEE',variant:'',quantity:1,unit_price_twd:fee,shipping_units:1,fulfillment_kind:'fee'});
   const total=items.reduce((n,x)=>n+x.quantity*x.unit_price_twd,0);if(total>22000)fail('超過本單商品款上限');if(!Number.isFinite(Date.parse(c.expires_at))||Date.parse(c.expires_at)<=Date.parse(now)||!Number.isFinite(Date.parse(c.payment_due_at))||Date.parse(c.payment_due_at)<=Date.parse(now))fail('請設定有效報價及付款期限');
   r.quote={items,total_twd:total,service_fee_twd:fee,expires_at:c.expires_at,payment_due_at:c.payment_due_at,terms:text(c.terms)||'第一階段為已確認商品款／委託本金與服務費；後續實際運費及分攤另行結算。未確認款項不執行採購或代付。',evidence:text(c.evidence),fee_exception:text(c.fee_exception)};r.quote_version++;r.status='quoted';r.updated_at=now;result={request_id:r.id,quote_version:r.quote_version};
+ }else if(c.type==='service_owner_cancel_unconverted'){
+  const r=owned(), orderId='PL3-SVC-'+r.id;
+  if(!['pending','quoted'].includes(r.status)||r.quote_version!==c.quote_version||r.order_id||
+     s.orders.some(o=>o.id===orderId||o.service_request_id===r.id)||
+     s.groups.some(g=>g.id==='service:'+r.id)||s.invoices.some(b=>b.order_id===orderId))
+   fail('此委託已結案、已成立客單或報價有變更，請重新核對',409);
+  const reason=text(c.reason,1000);
+  if(c.confirmed!==true||reason.length<4||!['unpaid','refunded'].includes(c.payment_state))
+   fail('請確認取消原因與實際收退款狀態');
+  const refund=c.payment_state==='refunded';
+  if(!refund&&c.settlement!=null)fail('未收款案件不得包含收退款資料');
+  let ledger=null;
+  if(refund){
+   const x=c.settlement||{}, received=amount(x.received_twd), returned=amount(x.refunded_twd), fee=amount(x.bank_fee_twd);
+   if(!r.quote||received<=0||received!==r.quote.total_twd||received!==returned)fail('僅可登記與原報價相符、已實際全額退回的款項');
+   const a=Date.parse(x.received_at),b=Date.parse(x.refunded_at);
+   if(!Number.isFinite(a)||!Number.isFinite(b)||a>b||b>Date.parse(now))fail('請核對實際入帳與退款時間');
+   const txn=text(x.receipt_reference,160), ref=text(x.refund_reference,160);
+   const re=text(x.receipt_evidence), fe=text(x.refund_evidence);
+   if(txn.length<8||ref.length<8||txn===ref||re.length<8||fe.length<8)fail('請填寫兩筆交易識別碼和實際入帳／退款證據');
+   const email=r.email.trim().toLowerCase(), receivedAt=new Date(a).toISOString(), refundedAt=new Date(b).toISOString();
+   if(s.receipts.some(p=>sameReceiptReference(p.transaction_id,txn)||
+      (p.customer_email===email&&p.amount_twd===received&&Date.parse(p.received_at)===a))||
+      s.refunds.some(p=>p.reference===ref))fail('原收款或退款已有紀錄，不得重複補登',409);
+   const receiptId=id+':receipt', refundId=id+':refund';
+   s.receipts.push({id:receiptId,service_request_id:r.id,transaction_id:txn,customer_email:email,customer_key:email,
+    customer_order_id:null,amount_twd:received,kind:'bank_confirmed',evidence:re,received_at:receivedAt});
+   s.refunds.push({id:refundId,service_request_id:r.id,receipt_id:receiptId,amount_twd:returned,reference:ref,
+    evidence:fe,created_at:now,refunded_at:refundedAt,bank_fee_twd:fee});
+   ledger={receipt_id:receiptId,refund_id:refundId,received_twd:received,refunded_twd:returned,
+    bank_fee_twd:fee,net_customer_twd:received-returned,received_at:receivedAt,refunded_at:refundedAt};
+  }
+  r.status='cancelled';r.updated_at=now;
+  r.cancellation={payment_state:c.payment_state,reason,recorded_at:now,ledger};
+  result={request_id:r.id,status:r.status,receipt_id:ledger?.receipt_id||null,refund_id:ledger?.refund_id||null};
  }else if(c.type==='service_owner_convert'){
   const r=owned();
   if(r.kind!=='ordering'||r.status!=='quoted'||!r.quote||r.order_id||c.quote_version!==r.quote_version)fail('只能轉換尚未成立的最新日本代下單報價');

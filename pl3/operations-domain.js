@@ -123,7 +123,7 @@ function allocate(s,r,entries){
 }
 export function applyOperation(original,c,{now=new Date().toISOString(),id=crypto.randomUUID()}={}){
  const s=structuredClone(original);must(c&&typeof c.type==='string','操作類型不完整');let result={};const changed=[];
- if(c.type.startsWith('service_'))return applyService(s,c,{id,now},applyOperation);
+ if(c.type.startsWith('service_'))return applyService(s,c,{id,now,sameReceiptReference},applyOperation);
  if(c.type.startsWith('benefit_'))return applyBenefit(s,c,{id,now});
  switch(c.type){
  case 'stock_lot_record':{
