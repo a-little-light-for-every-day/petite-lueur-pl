@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {newOperations,applyOperation} from '../operations-domain.js';
+import {LOWKEY_GROUP,benefitSummary,lowkeyOfficialTotals,MEMBERS} from '../operations-benefits.js';
+for(const [subtotal,eligible,shipping,gifts] of [[49999,49999,3000,0],[50000,50000,0,1],[100000,99999,0,1],[100000,100000,0,2],[50000,0,0,0]]) {
+ const {shipping_krw,expected_cards}=lowkeyOfficialTotals(subtotal,eligible);
+ assert.deepEqual([shipping_krw,expected_cards],[shipping,gifts]);
+}
+for(const args of [[50000,50001],[0,0],[50000,-1],[50000,49999.5],['50000',50000]]) assert.equal(lowkeyOfficialTotals(...args),null);
+let s=newOperations(),seq=0;
+s.groups=[{id:LOWKEY_GROUP}];
+s.orders=['a','b'].map((id,i)=>({id,group_id:LOWKEY_GROUP,email:id+'@example.com',name:'QA '+id,status:'active',items:[]}));
+s.invoices=s.orders.map(o=>({id:'bill'+o.id,order_id:o.id,phase:'first',finalized:true,amount_twd:100}));
+s.allocations=s.invoices.map(b=>({invoice_id:b.id,amount_twd:100}));
+const op=(type,fields={},id='cmd'+(++seq))=>{
+ const r=applyOperation(s,{type,campaign_id:'lowkey',confirmed:true,evidence:'isolated fake receipt',...fields},{id,now:'2026-11-30T00:00:00Z'});
+ s=r.state;return r.result;
+};
+const campaign=()=>s.config.benefit_campaigns[0],summary=()=>benefitSummary(s,campaign());
+op('benefit_create',{group_id:LOWKEY_GROUP,title:'Lowkey QA'},'lowkey');
+assert.throws(()=>op('benefit_batch',{official_order:'QA-invalid',merchandise_krw:49999,eligible_krw:50000}),/請填官單/);
+op('benefit_batch',{official_order:'QA-one',merchandise_krw:49999,eligible_krw:49999},'one');
+op('benefit_batch',{official_order:'QA-two',merchandise_krw:55000,eligible_krw:50000},'two');
+op('benefit_batch',{official_order:'QA-three',merchandise_krw:250000,eligible_krw:250000},'three');
+assert.throws(()=>op('benefit_batch',{official_order:' QA-one ',merchandise_krw:49999,eligible_krw:49999}),/已登錄/);
+assert.deepEqual(summary().batches.map(b=>[b.shipping_krw,b.expected_cards]),[[3000,0],[0,1],[0,5]]);
+op('benefit_entry',{batch_id:'one',order_id:'a',amount_krw:30000});
+op('benefit_entry',{batch_id:'two',order_id:'a',amount_krw:30000});
+assert.equal(summary().people[0].qualifications,0);
+assert.throws(()=>op('benefit_entry',{batch_id:'two',order_id:'b',amount_krw:20001}),/不能超過/);
+op('benefit_entry',{batch_id:'two',order_id:'b',amount_krw:20000});
+op('benefit_entry',{batch_id:'three',order_id:'b',amount_krw:250000});
+op('benefit_preference',{customer_key:'b@example.com',members:['藝俊'],prefer_full_set:true,accept_other:false});
+assert.equal(summary().people.find(p=>p.key==='b@example.com').priority_full_set,false);
+assert.equal(campaign().tickets,null);
+for(const member of MEMBERS)op('benefit_inventory',{batch_id:'three',member,quantity:1,reference:'fake-'+member});
+assert.equal(summary().actual_cards,5);
+assert.equal(campaign().tickets,null);
+op('benefit_draw');
+assert.equal(campaign().tickets.filter(t=>t.card_id).length,1);
+assert.equal(s.notices.length,0);
+assert.equal(s.receipts.length,0);
+console.log('Lowkey: shipping, eligible subtotal, per-invoice isolation, no automatic draw, no legacy full-set preference and member stock verified');
