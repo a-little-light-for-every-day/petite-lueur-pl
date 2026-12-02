@@ -1147,7 +1147,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
           </button>
           <button class="customerServiceCard pay" type="button" onclick="plOpenQuickService('direct_order')">
             <span class="customerServiceIcon">💳</span>
-            <span><b>日本網站代下單／代付</b><small>台灣卡刷不過、只需要協助付款</small></span>
+            <span><b>日本網站代下單／代付</b><small>日本信用卡代刷、網站結帳協助</small></span>
             <em>→</em>
           </button>
   <button class="customerServiceCard bank" type="button" onclick="plOpenQuickService('cvs_payment')">
@@ -1423,12 +1423,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <div class="guidePreviewRow">
           <article class="guidePreviewItem">
             <span>01</span><h3>先看商品是哪種流程</h3>
-            <p>一般預購通常先付款；限量代搶可能先搶到再付款；日本現地代購則依當次公告確認。</p>
+            <p>一般預購通常在收到付款通知後付款。限量代搶、現地代購及抽賞依各團的付款安排。</p>
             <strong>不確定時，先看商品頁的服務類型。</strong>
           </article>
           <article class="guidePreviewItem">
-            <span>02</span><h3>有匯款一定要回報</h3>
-            <p>銀行只會顯示入帳資訊，主購無法只靠金額判斷是哪位客人。匯款後請回網站填姓名、日期、金額與末五碼。</p>
+            <span>02</span><h3>付款後請回網站回報</h3>
+            <p>請在查單頁選擇付款方式，再依畫面填寫交易日期、金額與對應的付款辨識資料。</p>
             <strong>未回報可能會延後對帳。</strong>
           </article>
           <article class="guidePreviewItem">
@@ -3459,7 +3459,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   function loadShoppingGuide(){
     const host=$('guideRulesDynamic');
     if(host&&!host.dataset.guideLoaded){
-      host.innerHTML="<p class=\"guideRuleLead\">請依商品頁的團次規則及當次付款通知辦理。訂購／委託人須年滿 18 歲。</p><details class=\"guideDetail\" open><summary><span>01</span> 訂購申請與一般預購</summary><div><p>在購物袋核對商品、規格與數量，填寫申請資料並完成 Email 驗證。一般預購由 PL 確認可承接後提供一補通知，核對入帳後依團次安排採購。</p></div></details><details class=\"guideDetail\" open><summary><span>02</span> 限量搶購與候補</summary><div><p>標示先搶後收的團次，申請時不用付款。正式名額額滿後列入候補。以官方實際買到的品項及數量通知第一階段付款，未購得的品項不收商品款。</p></div></details><details class=\"guideDetail\" open><summary><span>03</span> 付款與核帳</summary><div><p>依當次通知提供的收款資料付款。目前可使用銀行匯款、台灣 Pay（合庫 TWQR）或中信無卡存款，依通知所列方式辦理。付款後請回網站回報，PL 核對實際入帳後更新狀態。</p></div></details><details class=\"guideDetail\" open><summary><span>04</span> 運費與二補</summary><div><p>一補為已確認的商品款。海外境內運費按同筆官方訂單實際購入件數分攤，國際運費按商品份數分攤，包材、實際稅費及台灣配送依當次規則結算。二補以實際費用為準。賣貨便 NT$38，交貨便 NT$60（到付），其他配送依通知。</p></div></details><details class=\"guideDetail\"><summary><span>05</span> 代下單、代付與轉運</summary><div><p>日本網站代下單同站同次結帳 NT$100。銀行振込、超商代付、代收轉運及韓國代付，請先提供通路、金額或期限等必要資料，待 PL 確認可承接與報價後再辦理。</p></div></details><details class=\"guideDetail\"><summary><span>06</span> 限購、特典與出貨</summary><div><p>商品庫存、限購、特典與官方出貨依實際結果。海外入庫、國際運送與台灣配送會依訂單進度更新。若遇缺貨、砍單或規格變動，PL 會聯絡確認後續。</p></div></details><details class=\"guideDetail\"><summary><span>07</span> 查單與申請撤回</summary><div><p>使用下單 Email 驗證後，可在網站查看帳款、期限、付款回報與出貨進度。付款通知前可聯絡 PL 申請撤回，後續依團次通知和實際採購進度處理。</p></div></details>";
+      host.innerHTML="<p class=\"guideRuleLead\">請依商品頁的團次規則及當次付款通知辦理。訂購／委託人須年滿 18 歲。</p><details class=\"guideDetail\" open><summary><span>01</span> 訂購申請與一般預購</summary><div><p>在購物袋核對商品、規格與數量，填寫申請資料並完成 Email 驗證。送出申請後，請等 PL 確認可承接及通知付款。一般預購在一補核對入帳後安排採購。若商品頁開放直接付款，請依該頁指示辦理。</p></div></details><details class=\"guideDetail\" open><summary><span>02</span> 限量搶購、現地代購與抽賞</summary><div><p>標示「先搶後收」的團次，申請時無須付款，正式名額額滿後依團次規則候補。PL 依實際購得的品項與數量通知付款，未購得的品項不收商品款。現地代購、抽賞及人工審核商品的承接條件與付款時間，請依當次商品頁或團次公告。</p></div></details><details class=\"guideDetail\" open><summary><span>03</span> 付款與核帳</summary><div><p>請依訂單的付款通知或查單頁所列方式、金額與期限付款。可用方式依訂單顯示，包含銀行匯款、台灣 Pay（合庫 TWQR）及中信 ATM 無卡存款。完成付款後，請回查單頁依所選方式填寫付款回報，PL 核對實際入帳後會更新狀態。</p></div></details><details class=\"guideDetail\" open><summary><span>04</span> 運費與二補</summary><div><p>一般代購的一補為已確認的商品款。二補依實際費用結算，可能包含海外境內運費、國際運費、稅費、包材與台灣配送。海外境內運費依同筆官方訂單的實際購得件數分攤，國際運費依商品運費份數分攤。商品頁標示運費待實算，或團次另有分攤方式時，依當次通知結算。賣貨便 NT$38，交貨便 NT$60（到付），其他配送依通知。</p></div></details><details class=\"guideDetail\"><summary><span>05</span> 代下單、代付與轉運</summary><div><p>一般日本網站代下單，同一網站合併結帳一次收 NT$100。日本信用卡代刷的費用請見下一節。日本銀行振込、超商代付、代收轉運及韓國代付，請先提供通路、金額或付款期限等詢價資料，待 PL 確認可承接及報價後再辦理。</p></div></details><details class=\"guideDetail\" open><summary><span>06</span> 日本信用卡代刷</summary><div><p>日本網站需要日本發行信用卡付款時，可先向 PL 詢價。總額為日幣結帳金額按當次確認匯率換算，加上以下代刷與處理費。</p><ul><li>同一網站一次結帳，1～3 項 NT$150。</li><li>同一網站一次結帳，4～6 項 NT$180。</li><li>同一網站一次結帳，7 項以上 NT$200 起，依清單個別報價。</li><li>如需拆成多筆結帳，依實際結帳筆數及品項另行報價。</li></ul><p>每個不同商品或款式算一項。同款買多件仍算一項，同商品的 A、B 兩款算兩項。</p><p>詢價時請先提供商品連結、款式與數量，有付款期限也可一起告知。PL 會先確認是否可承接並提供匯率、費用與總額，您確認報價後再安排下單。</p></div></details><details class=\"guideDetail\"><summary><span>07</span> 限購、特典與出貨</summary><div><p>庫存、限購及官方出貨時間依通路實際結果。滿額禮、隨機特典與排卡資格依官方實際配發及各團公告辦理。若遇缺貨、砍單或規格變動，PL 會聯絡確認後續。海外入庫、國際運送與台灣配送進度可在網站查詢。</p></div></details><details class=\"guideDetail\"><summary><span>08</span> 查單與申請撤回</summary><div><p>使用下單時的 Email 驗證後，可在網站查看付款金額、期限、回報及出貨進度。已收到付款通知但找不到信件時，可先到查單頁查看。一般預購在收到付款通知前，可聯絡 PL 申請撤回。付款通知後，或屬於先搶後收等商品時，依當次團次規則及實際採購進度處理。需要更改品項也請儘早聯絡 PL。</p></div></details>";
       host.dataset.guideLoaded='true';
     }
   }
