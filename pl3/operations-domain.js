@@ -36,6 +36,19 @@ export const newOperations=()=>({schema:1,service_requests:[],products:[],groups
 // First-stage preorder billing is for the confirmed goods price only. Keep
 // unconfirmed international freight separate for the second-stage settlement.
 const reviewItemSignature=items=>JSON.stringify(items.map(l=>[l.id,l.name,l.sku,l.variant,l.quantity,l.unit_price_twd,l.shipping_units_confirmed!==false]));
+// Price-only correction for manually reviewed, untouched preorders.
+export function canCorrectPreinvoicePrice(s,o){
+ return !!o&&o.status==='active'&&!!o.review?.approved_at&&o.group_id!==BENEFIT_GROUP
+  &&s.groups.some(g=>g.id===o.group_id&&g.status==='open'&&!g.direct_payment)
+  &&o.first_channel==='transfer'&&!o.service_kind&&!o.source_revision&&!o.source_status
+  &&o.items.length>0&&o.items.every(l=>!l.fulfillment_kind||l.fulfillment_kind==='physical')
+  &&o.items.every(l=>['purchased','overseas','transit','taiwan','shipped','delivered'].every(k=>!(l[k]>0)))
+  &&!s.invoices.some(b=>b.order_id===o.id)
+  &&!s.reports.some(r=>r.order_id===o.id)
+  &&!s.receipts.some(r=>r.customer_order_id===o.id)
+  &&!s.notices.some(n=>n.order_ids.includes(o.id))
+  &&!s.purchases.some(p=>p.items.some(x=>x.order_id===o.id));
+}
 export const balance=(s,b)=>{if(b.status==='void')return 0;if(b.amount_twd===null)return null;const allocated=s.allocations.filter(x=>x.invoice_id===b.id&&!x.reversed_at).reduce((n,x)=>n+x.amount_twd,0)+(b.legacy_settlement?.recognized_twd||0);const sourceVerified=b.phase==='first'?['第一階段已核對','第二次付款已核對'].includes(b.source_status):b.source_status==='第二次付款已核對';if(sourceVerified&&b.amount_twd>allocated)return null;return Math.max(0,b.amount_twd-allocated);};
 export const credit=(s,r)=>r.amount_twd-s.allocations.filter(x=>x.receipt_id===r.id&&!x.reversed_at).reduce((n,x)=>n+x.amount_twd,0)-s.refunds.filter(x=>x.receipt_id===r.id).reduce((n,x)=>n+x.amount_twd,0);
 // A payment report is only an unverified claim. Linking it to an EXISTING
@@ -303,6 +316,26 @@ export function applyOperation(original,c,{now=new Date().toISOString(),id=crypt
   const admission=starTraceAdmission(s,o.items);must(admission.status==='active','候補單成本仍超過可用代墊額度',409);
   o.status='active';o.admission={...admission,promoted_at:now,promotion_evidence:text(c.evidence,2000)};
   changed.push(o.id);result={order_id:o.id,status:o.status};break;
+ }
+ case 'order_preinvoice_price_correct':{
+  const o=order(s,c.order_id);
+  must(canCorrectPreinvoicePrice(s,o),'只可更正尚無帳款、付款回報、通知或採購紀錄的已審核預購單',409);
+  const evidence=text(c.evidence,2000);
+  must(c.confirmed===true&&evidence,'請確認更正後各品項單價與報價依據');
+  must(o.review.items_signature===reviewItemSignature(o.items),'原審核已失效，請重新核對原單',409);
+  must(c.expected_goods_twd===o.goods_twd,'原商品款已變更，請重新整理',409);
+  must(Array.isArray(c.prices)&&c.prices.length===o.items.length,'請核對每個原訂單品項');
+  const prices=new Map(c.prices.map(x=>[x?.item_id,positive(x?.unit_price_twd)]));
+  must(prices.size===o.items.length&&o.items.every(l=>prices.has(l.id)),'原訂單品項不相符');
+  const changes=o.items.filter(l=>prices.get(l.id)!==l.unit_price_twd).map(l=>({item_id:l.id,quantity:l.quantity,from:l.unit_price_twd,to:prices.get(l.id)}));
+  must(changes.length>0,'單價沒有變動');
+  const lines=o.items.map(l=>({...l,unit_price_twd:prices.get(l.id)}));
+  const total=positive(lines.reduce((n,l)=>n+l.quantity*l.unit_price_twd,0));
+  result={order_id:o.id,previous_goods_twd:o.goods_twd,goods_twd:total,changes,evidence,notice_created:false};
+  o.items=lines;o.goods_twd=total;
+  o.price_corrections=[...(o.price_corrections||[]),{...result,at:now,prior_review:o.review}];
+  o.review={approved_at:now,evidence,items_signature:reviewItemSignature(lines)};
+  changed.push(o.id);break;
  }
  case 'order_details':{
   const o=order(s,c.id);must(text(c.name)&&email(c.email),'請填姓名與有效Email');

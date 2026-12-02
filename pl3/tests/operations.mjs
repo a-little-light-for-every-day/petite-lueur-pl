@@ -332,3 +332,48 @@ test('void test payment report through operations command uses CAS, persists aud
  assert.equal(audit.n,1);
  db.close();
 });
+
+test('corrects reviewed 5- and 10-pull preorders on the original orders before billing',()=>{
+ const f=fixture();
+ for(const [quantity,unit,wanted] of [[5,220,1100],[10,210,2100]]){
+  const orderId='HOTARU-'+quantity;
+  f.go({type:'order_save',id:orderId,name:'測試',email:'test'+quantity+'@example.com',first_channel:'transfer',group_id:f.g,customer_checkout:true,items:[{name:'隨機周邊',sku:'draw',quantity,unit_price_twd:230,shipping_units_confirmed:false}]});
+  f.go({type:'order_review',order_id:orderId,confirmed:true,evidence:'已審核，運費待實算'});
+  const original=structuredClone(f.state.orders.find(o=>o.id===orderId));
+  const command={type:'order_preinvoice_price_correct',order_id:orderId,expected_goods_twd:230*quantity,prices:[{item_id:original.items[0].id,unit_price_twd:unit}],confirmed:true,evidence:'核對已確認的階梯商品款，運費留待二補'};
+  assert.throws(()=>f.go({...command,confirmed:false}),/報價依據/);
+  assert.throws(()=>f.go({...command,expected_goods_twd:0}),/重新整理/);
+  assert.throws(()=>f.go({...command,prices:[{item_id:'wrong',unit_price_twd:unit}]}),/不相符/);
+  assert.throws(()=>f.go({...command,prices:[{item_id:original.items[0].id,unit_price_twd:0}]}),/正整數/);
+  const result=f.go(command),o=f.state.orders.find(o=>o.id===orderId);
+  assert.deepEqual(o.items,[{...original.items[0],unit_price_twd:unit}]);
+  assert.equal(o.goods_twd,wanted);assert.equal(result.goods_twd,wanted);
+  assert.deepEqual(o.price_corrections[0].prior_review,original.review);
+  assert.equal(f.state.notices.length,0);
+  assert.ok(!f.state.invoices.some(b=>b.order_id===orderId));
+  assert.equal(f.state.groups[0].status,'open');
+  const bill={type:'first_invoice_preorder_issue',order_id:orderId,amount_twd:wanted,confirmed:true,evidence:'核對階梯商品款'};
+  assert.throws(()=>f.go({...bill,amount_twd:230*quantity}),/商品款一致/);
+  assert.equal(f.go(bill).amount_twd,wanted);
+  assert.throws(()=>f.go({...command,expected_goods_twd:wanted}),/尚無帳款/);
+  assert.equal(f.state.notices.length,0);
+ }
+});
+test('price correction rejects historical payment, notice, or procurement state',()=>{
+ const f=fixture(),seed=structuredClone(f.state);
+ seed.orders[0].status='review_pending';seed.orders[0].first_channel='transfer';
+ const reviewed=applyOperation(seed,{type:'order_review',order_id:f.o,confirmed:true,evidence:'原價已核對'},{id:'review',now:NOW}).state;
+ const command={type:'order_preinvoice_price_correct',order_id:f.o,expected_goods_twd:890,prices:[{item_id:reviewed.orders[0].items[0].id,unit_price_twd:400}],confirmed:true,evidence:'新價核對'};
+ for(const protect of [
+  s=>s.invoices.push({order_id:f.o,status:'void'}),
+  s=>s.reports.push({order_id:f.o,status:'pending'}),
+  s=>s.receipts.push({customer_order_id:f.o}),
+  s=>s.notices.push({order_ids:[f.o],status:'sent'}),
+  s=>s.orders[0].items[0].purchased=1,
+  s=>s.purchases.push({items:[{order_id:f.o}]}),
+  s=>s.groups[0].direct_payment=true,
+ ]){
+  const s=structuredClone(reviewed);protect(s);
+  assert.throws(()=>applyOperation(s,command,{id:'blocked',now:NOW}),/尚無帳款/);
+ }
+});
