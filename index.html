@@ -1084,7 +1084,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
 #shop .plEditorialCover{width:100%;max-height:270px;object-fit:contain;border-radius:12px;background:#f8f2ed;margin:0 0 6px;display:block}
 </style>
-</head>
+<style>.plCatalogChooser{display:grid;gap:5px;margin:.7rem;font-weight:600}.plCatalogChooser select,.plFormalCard select{min-height:44px;font-size:16px;width:100%;min-width:0}.plFormalKinds{display:flex;gap:8px;overflow:auto;padding:5px 0 10px;white-space:nowrap}.plFormalKinds button{flex:none;min-height:40px}.plFormalKinds button[aria-pressed=true]{color:#fff;background:#713f56}.plFormalCards{display:grid;gap:14px}.plFormalCard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px;padding:14px;border:1px solid #e8dbe1;border-radius:16px}.plFormalCard>img{display:block;width:100%;height:auto;max-height:360px;object-fit:contain}.plFormalCardInfo{min-width:0}.plFormalCardInfo summary{cursor:pointer}.plFormalCardInfo label{display:grid;gap:5px}.plCatalogOfficialPanel[hidden]{display:none!important}.plFormalCard .plSplitItem{margin:8px 0}@media(max-width:760px){#shop .plCatalogSidebar{display:block!important;position:static!important;max-height:none!important}.plFormalCard{grid-template-columns:minmax(0,1fr)}.plFormalCard>img{max-height:320px}}</style></head>
 <body>
 <header class="legacyHeader">
     <div class="legacyTopbar">
@@ -1095,7 +1095,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div class="legacyActions">
         <nav class="mainNav" aria-label="主要導覽">
           <a href="#service-quick">服務總覽</a>
-          <a href="#shop" onclick="setStoreMode('all')">日本周邊情報</a>
+          <a href="#shop" onclick="plOpenFormalStore()">正式商店</a>
           <a id="onsiteNavLink" class="hidden" href="#onsiteLive">日本現地代購</a>
           <a href="#wish">代購委託</a>
           <a href="#guide">購物流程／須知</a>
@@ -1121,7 +1121,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <p class="legacyMeaning">A little light for every day</p>
         <div class="legacyHeroButtons">
           <a class="legacyPrimary" href="#service-quick">查看所有服務 →</a>
-          <a class="legacySecondary" href="#shop" onclick="setStoreMode('all')">探索日本周邊</a>
+          <a class="legacySecondary" href="#shop" onclick="plOpenFormalStore()">逛正式商店 →</a>
         </div>
         <a class="heroOrderLookup" href="https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account">已經委託過？查詢我的訂單 →</a>
       </div>
@@ -2419,8 +2419,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const campaignValues=['全部',...Array.from(new Set(eligibleProducts.map(campaignLabel).filter(Boolean)))];
     if(activeCampaign!=='全部'&&!campaignValues.includes(activeCampaign))activeCampaign='全部';
     const groups=plCatalogBaseGroups();
-    const selected=groups.find(g=>g.key===plCatalogSelectedKey)||groups[0];
-    const typeValues=activeMode==='news'?['全部']:['全部',...Array.from(new Set((selected?selected.items:[]).map(inferProductType).filter(Boolean)))];
+    const selected=groups.find(g=>g.key===plCatalogSelectedKey);
+    const typeValues=activeMode==='news'?['全部']:['全部',...Array.from(new Set((selected?selected.items:groups.flatMap(g=>g.items)).map(inferProductType).filter(Boolean)))];
     if(activeType!=='全部'&&!typeValues.includes(activeType))activeType='全部';
     renderChipGroup('campaignTabs',campaignValues,activeCampaign,v=>{activeCampaign=v;renderBrowseFilters();renderProducts()});
     renderChipGroup('typeTabs',typeValues,activeType,v=>{activeType=v;renderBrowseFilters();renderProducts()});
@@ -3042,10 +3042,74 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   // v9.48.6：團次快速選擇與商品條列。獨立於原有付款及訂單流程。
   let plCatalogSelectedKey='';
   let plCatalogVisibleGroups=[];
+  let plCatalogSort='new';
+  function plOpenFormalStore(){
+    plCatalogSelectedKey='';activeCampaign='全部';activeType='全部';activeKind='全部';
+    setStoreMode('formal');
+  }
+  function plPublicVariantLabel(p){
+    const label=String(p.title||'').trim();
+    const at=label.lastIndexOf('｜'), suffix=at<0?'':label.slice(at+1).trim();
+    if(!suffix||/^(隨機|全.*套|BOX)/i.test(suffix))return '';
+    const declared=String(p.variantText||p.variant||'').trim();
+    const legacy=String(p.note||'').split('｜')[0].trim();
+    const cafe=/^《BLUE LOCK 藍色監獄》咖啡聯名｜(?:附台紙閃粉徽章|壓克力登山扣)｜(?:潔世一|糸師凜|凪誠士郎|蜂樂迴|千切豹馬|御影玲王|冰織羊|糸師冴)$/.test(label);
+    return (declared===suffix||legacy===suffix||cafe)?suffix:'';
+  }
+  function plCatalogGrouping(items){
+    const families=new Map();
+    for(const p of items){
+      const label=String(p.title||'').trim(), variant=plPublicVariantLabel(p);
+      const delim=label.lastIndexOf('｜'), suffix=delim>=0?label.slice(delim+1).trim():'';
+      const base=suffix&&variant===suffix ? label.slice(0,delim).trim() : label;
+      const key=JSON.stringify([storeCampaignGroupKey(p),inferProductType(p),base]);
+      if(!families.has(key))families.set(key,{base,items:[]});
+      families.get(key).items.push(p);
+    }
+    return [...families.values()].flatMap(g=>new Set(g.items.map(plPublicVariantLabel)).size===g.items.length?[g]:g.items.map(p=>({base:p.title,items:[p]})));
+  }
+  function plCatalogSortItems(items){
+    // Older imports may have no timestamp. Keep their import order rather
+    // than deriving a fake date from the SKU.
+    const dated=items.some(p=>p.publishedAt||p.createdAt||p.created_at);
+    if(!dated)return plCatalogSort==='old'?items.slice().reverse():items.slice();
+    const stamp=p=>Date.parse(p.publishedAt||p.createdAt||p.created_at)||0;
+    return items.slice().sort((a,b)=>plCatalogSort==='old'?stamp(a)-stamp(b):stamp(b)-stamp(a));
+  }
+  function plRenderFormalCards(host,items){
+    for(const group of plCatalogGrouping(plCatalogSortItems(items))){
+      const wrap=document.createElement('article');wrap.className='plFormalCard';
+      const draw=(item)=>{
+        const image=item.image;
+        const info=document.createElement('div'); info.className='plFormalCardInfo';
+        const title=document.createElement('h4'); title.textContent=group.base;info.appendChild(title);
+        if(group.items.length>1){
+          const label=document.createElement('label'); label.textContent='款式／角色';
+          const chooser=document.createElement('select');
+          for(const sku of group.items){const o=document.createElement('option');o.value=String(sku.id);o.textContent=plPublicVariantLabel(sku)||String(sku.title);o.selected=sku===item;chooser.appendChild(o);}
+          chooser.addEventListener('change',()=>{draw(group.items.find(sku=>String(sku.id)===chooser.value)||group.items[0]);wrap.querySelector('select')?.focus();});label.appendChild(chooser);info.appendChild(label);
+        }
+        const row=document.createElement('div');row.innerHTML=plCampaignItemHtml(item);
+        const main=row.querySelector('.plSplitItemTitle');if(main)main.hidden=true;
+        info.appendChild(row);
+        const details=document.createElement('details');
+        const summary=document.createElement('summary');summary.textContent='商品詳細內容與運費說明';
+        const content=document.createElement('p');
+        const shares=Number(item.shippingShares);
+        const freight=item.readyLocation==='taiwan_stock'?'台灣配送另計，無國際運費二補。':item.shippingPending?(item.manualReviewRequired?'國際運費待實算；人工審核前請勿匯款。':'國際運費於二補實算。'):(shares>0?'國際運費分攤：'+shares+' 份；二補金額依後續通知。':'後續運費及實際分攤依二補通知。');
+        content.textContent=[plPublicVariantLabel(item),item.description||item.note,freight].filter(Boolean).join(' ');
+        details.append(summary,content);info.appendChild(details);wrap.replaceChildren();
+        if(image){const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=item.title||group.base;img.src=image;wrap.appendChild(img);}
+        wrap.appendChild(info);
+      };
+      draw(group.items[0]);host.appendChild(wrap);
+    }
+  }
   function plSelectCatalogGroup(index){
-    const row=plCatalogVisibleGroups[Number(index)];
-    if(!row)return;
-    plCatalogSelectedKey=row.key;
+    const n=Number(index),row=plCatalogVisibleGroups[n];
+    if(n!==-1&&!row)return;
+    plCatalogSelectedKey=row?.key||'';
+    activeType='全部';
     renderBrowseFilters();
     renderProducts();
     // No whole-page scrollIntoView: sidebar behaves like ChatGPT conversation nav.
@@ -3089,12 +3153,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     }
     plCatalogVisibleGroups=groups;
     let activeIndex=groups.findIndex(row=>row.key===plCatalogSelectedKey);
-    if(activeIndex<0)activeIndex=0;
-    const current=groups[activeIndex];plCatalogSelectedKey=current.key;
+    const current=groups[activeIndex];
+    plCatalogSelectedKey=current?.key||'';
     renderBrowseFilters(); // Reset a previous campaign's unavailable category.
-    const currentItems=current.items;
-    const info=plOfficialCampaignEvidence(currentItems);
-    const title=plCatalogGroupTitle(current);
+    const currentItems=current?current.items:list;
+    const info=current?plOfficialCampaignEvidence(currentItems):{};
+    const title=current?plCatalogGroupTitle(current):'全部團次';
     const tweet=info.tweet,source=info.source;
     const isGroupLevelSource=source&&source!==String((currentItems[0]||{}).sourceUrl||'').trim();
     const displayModes=Array.from(new Set(currentItems.map(storeMode)));
@@ -3106,14 +3170,15 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const mobileOptions=groups.map((row,i)=>`<option value="${i}" ${i===activeIndex?'selected':''}>${esc(plCatalogGroupTitle(row))}（${row.items.length}）</option>`).join('');
     const domain=(()=>{try{return new URL(source).hostname.replace(/^www\./,'')}catch(e){return ''}})();
     const gallery=currentItems.filter(p=>activeType==='全部'||inferProductType(p)===activeType);
-    if($('resultCount'))$('resultCount').textContent=`共 ${list.length} 件商品｜目前團次${gallery.length} 件`;
+    if($('resultCount'))$('resultCount').textContent=current?`共 ${list.length} 件商品｜目前團次 ${gallery.length} 件`:`全部團次｜${gallery.length} 件商品`;
     const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet');
     el.innerHTML=`<aside class="plCatalogSidebar" aria-label="團次快速選擇">
       <div class="plCatalogNavHead"><strong>✦ 所有團次</strong><small>${groups.length} 組</small></div>
-      <nav class="plCatalogGroupList" aria-label="切換團次">${nav}</nav>
-      <label class="plCatalogMobileChooser"><select aria-label="選擇團次" onchange="plSelectCatalogGroup(Number(this.value))">${mobileOptions}</select></label>
+      <label class="plCatalogChooser">選擇團次<select aria-label="選擇團次" onchange="plSelectCatalogGroup(Number(this.value))"><option value="-1" ${!current?'selected':''}>全部團次</option>${mobileOptions}</select></label>
+      <label class="plCatalogChooser">排列順序<select aria-label="排列順序" onchange="plCatalogSort=this.value;renderProducts()"><option value="new" ${plCatalogSort==='new'?'selected':''}>新上架優先</option><option value="old" ${plCatalogSort==='old'?'selected':''}>舊上架優先</option></select></label>
+      <small class="plCatalogSortNote">未記錄上架時間的舊商品依原清單順序排列。</small>
     </aside>
-    <section class="plCatalogOfficialPanel" aria-label="所選團次官方公告及原始來源">
+    <section class="plCatalogOfficialPanel" aria-label="所選團次官方公告及原始來源" ${!current?'hidden':''}>
       <div class="plCatalogOfficial plCatalogOfficialClean">
         <div class="plCatalogOfficialHeader"><strong>${tweet?(info.tweetKind==='third_party'?'✦ X 周邊情報':'✦ 原始 X 貼文'):'✦ 商品來源'}</strong></div>
         ${currentItems.length===1&&!tweet?'':`<div class="plCatalogOfficialName">${esc(title)}</div>`}
@@ -3135,9 +3200,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div class="plCatalogDetailMeta"><span>${gallery.length} 件商品</span></div></div>
       ${currentItems.some(p=>String(p.campaignCode)==='WEVERSE-PLAVE-STARTRACE-261106')?`<section class="noticeBox bonus" style="padding:16px;margin:12px 0;border-radius:12px" aria-label="STAR TRACE 滿額特典與排卡"><strong>滿額特典與排卡</strong><p>每滿 ₩50,000 取得 1 個分配資格；合併團實際到卡後，依志願抽順位分配。</p><p>選擇商品加入購物袋後，即可在本商店填寫第 1～5 志願、是否接受重複卡，並查看資格試算。</p><button type="button" class="primary" onclick="openCart()">開啟購物袋・填寫排卡志願 →</button><p class="meta">PL 預購截止：2026/11/06 10:00（台灣時間）；資格依官方實際認列金額核對。</p></section>`:''}
       <div class="plCatalogProductsLabel"><strong>商品清單</strong></div>
-      ${gallery.length?`<div class="plCatalogRows" role="list">${gallery.map(p=>plCampaignItemHtml(p,!tweet)).join('')}</div>`:'<div class="empty">此團次目前沒有符合分類的商品。</div>'}
+      <div class="plFormalKinds" role="group" aria-label="商品種類">${['全部',...new Set(currentItems.map(inferProductType).filter(Boolean))].map(k=>`<button type="button" data-pl-kind="${esc(k)}" aria-pressed="${activeType===k}">${esc(k==='全部'?'全部商品':k)}</button>`).join('')}</div>
+      ${gallery.length?`<div class="plFormalCards">${gallery.filter(p=>storeMode(p)!=='formal').map(p=>plCampaignItemHtml(p,!tweet)).join('')}</div>`:'<div class="empty">此團次目前沒有符合分類的商品。</div>'}
     </section>`;
     box.appendChild(el);
+    const cardHost=el.querySelector('.plFormalCards');if(cardHost)plRenderFormalCards(cardHost,gallery.filter(p=>storeMode(p)==='formal'));
+    el.querySelectorAll('[data-pl-kind]').forEach(btn=>btn.addEventListener('click',()=>setTypeSelect(btn.dataset.plKind)));
     el.querySelectorAll('[data-pl-group-index]').forEach(btn=>btn.addEventListener('click',()=>plSelectCatalogGroup(Number(btn.dataset.plGroupIndex))));
     // Reattach the already-rendered X post rather than recreating its iframe.
     if(preservedX&&previousXUrl===tweet){
@@ -3924,7 +3992,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 </script>
 <nav class="customerMobileNav" aria-label="手機快速導覽">
   <a href="#service-quick"><span>✦</span><b>服務</b></a>
-  <a href="#shop"><span>🛍️</span><b>商品</b></a>
+  <a href="#shop" onclick="plOpenFormalStore()"><span>🛍️</span><b>商品</b></a>
   <button type="button" onclick="plOpenQuickService('direct_order')"><span>＋</span><b>委託</b></button>
   <a href="https://a-little-light-for-every-day.petitelueur-pl.workers.dev/account"><span>⌕</span><b>訂單</b></a>
 </nav>
