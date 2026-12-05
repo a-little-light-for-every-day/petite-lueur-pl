@@ -95,7 +95,7 @@ fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
 // Publish only brand-approved social preview and logo assets.
 fs.mkdirSync('dist/assets', { recursive: true });
-for (const asset of ['pl-social-preview-20261030.jpg', 'pl-social-preview-20261030.png', 'pl-logo.jpg']) {
+for (const asset of ['pl-social-preview-20261030.jpg', 'pl-social-preview-20261030.png', 'pl-logo.jpg', 'pl3-storefront-cart.js']) {
   fs.copyFileSync('assets/' + asset, 'dist/assets/' + asset);
 }
 
