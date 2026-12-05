@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { approvedPublicCatalog, getLiveApprovedCatalog } from './refresh-public-catalog.mjs';
 
 // The branded organization is the only production publishing destination.
@@ -91,6 +92,16 @@ html = html.replace('</head>', accessoryGuideStyle + '\n</head>');
 // The actual customer actions use the origin-restricted Apps Script bridge.
 // The existing customer-facing layout is unchanged, including email OTP lookup.
 html = html.replace('<body>', '<body data-pl-public-site="live">');
+// Make deployments use the adapter that was built alongside this HTML, never
+// a cached previous release at the same URL.
+const cartAsset = 'pl3-storefront-cart.js';
+const cartAssetBytes = fs.readFileSync('assets/' + cartAsset);
+const cartAssetHash = createHash('sha256').update(cartAssetBytes).digest('hex').slice(0, 16);
+const cartScriptPath = './assets/' + cartAsset;
+const unversionedCartScript = 'src="' + cartScriptPath + '"';
+if (html.split(unversionedCartScript).length !== 2) throw new Error('Storefront cart script entry changed; audit before publishing');
+html = html.replace(unversionedCartScript, 'src="' + cartScriptPath + '?v=' + cartAssetHash + '"');
+
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
 // Publish only brand-approved social preview and logo assets.
