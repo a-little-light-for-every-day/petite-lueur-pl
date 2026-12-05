@@ -247,12 +247,12 @@ function plLowkeyCheckoutCopy(){
      try{const attempts=JSON.parse(sessionStorage.getItem('pl3-inline-attempts-v1')||'[]');sessionStorage.setItem('pl3-inline-attempts-v1',JSON.stringify(attempts.filter(x=>x.key!==key)));}catch{}
      if(result.status==='review_pending'){
       if(typeof renderCart==='function')renderCart();if(typeof renderProducts==='function')renderProducts();
-      checkout.classList.remove('hidden');btn.hidden=true;el('plDirectPayment')?.remove();
+      checkout.classList.remove('hidden');btn.hidden=true;el('plDirectPayment')?.remove();overlay.dataset.plResult='review';overlay.querySelector('.drawer')?.scrollTo(0,0);
       show('整筆申請已送出，等待人工審核。申請編號：'+(result.application_id||ids.join('、'))+'。'+(purchaseOptions.purchaseOptions?'獨立官單需求已登記，不保證取得特典。':'')+'收到付款通知前請勿付款。','ok');
       return;
      }
      if(typeof renderCart==='function')renderCart();if(typeof renderProducts==='function')renderProducts();
-     checkout.classList.remove('hidden');btn.hidden=true;
+     checkout.classList.remove('hidden');btn.hidden=true;overlay.dataset.plResult='submitted';overlay.querySelector('.drawer')?.scrollTo(0,0);
      const hasDirectPayment=receipts.some(r=>r.direct_payment&&r.status!=='waitlisted');
      const notices=['訂購申請已送出！編號：'+completed.join('、')+'。'];
      if(receipts.some(r=>r.status==='waitlisted'))notices.push('候補訂單尚未取得採購名額，請等候後續通知，暫無須付款。');
