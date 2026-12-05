@@ -1128,6 +1128,44 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   #shop .plFormalKinds button{min-height:44px}
 }
 </style>
+<style id="plCatalogAllCardsFourUp">
+/* The all-campaign desktop catalog uses compact vertical product cards. */
+@media(min-width:1041px){
+  #shop .plCatalogAllCampaigns .plFormalCards{
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCards>.plFormalCard{
+    grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;padding:12px;
+    border-color:#e6d7cd;background:#fffdfa;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCard>img{
+    width:100%;height:clamp(118px,12vw,200px);max-height:none;object-fit:contain;
+    border-radius:10px;background:#fbf7f3;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCardInfo h4{
+    margin:0 0 8px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCards>.plSplitItem{
+    min-width:0;padding:12px;border:1px solid #e6d7cd;border-radius:16px;background:#fffdfa;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItem{
+    display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItemMain,
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItemActions,
+  #shop .plCatalogAllCampaigns .plFormalCards details{min-width:0;overflow-wrap:anywhere}
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItemExtra{
+    display:flex;align-items:baseline;gap:4px 7px;flex-wrap:wrap;
+  }
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItemCode,
+  #shop .plCatalogAllCampaigns .plFormalCards .plSplitItemState,
+  #shop .plCatalogAllCampaigns .plFormalCards details{font-size:12px}
+  #shop .plCatalogAllCampaigns .plFormalCards select{
+    appearance:auto;border:1px solid #dfd2cc;border-radius:9px;background:#fffdfb;
+    color:#65534e;padding:6px;font-size:14px;
+  }
+}
+</style>
 </head>
 <body>
 <header class="legacyHeader">
@@ -3223,7 +3261,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const domain=(()=>{try{return new URL(source).hostname.replace(/^www\./,'')}catch(e){return ''}})();
     const gallery=currentItems.filter(p=>activeType==='全部'||inferProductType(p)===activeType);
     if($('resultCount'))$('resultCount').textContent=current?`共 ${list.length} 件商品｜目前團次 ${gallery.length} 件`:`全部團次｜${gallery.length} 件商品`;
-    const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet');
+    const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet')+(!current?' plCatalogAllCampaigns':'');
     el.innerHTML=`<aside class="plCatalogSidebar" aria-label="團次快速選擇">
       <div class="plCatalogNavHead"><strong>✦ 所有團次</strong><small>${groups.length} 組</small></div>
       <label class="plCatalogChooser">選擇團次<select aria-label="選擇團次" onchange="plSelectCatalogGroup(Number(this.value))"><option value="-1" ${!current?'selected':''}>全部團次</option>${mobileOptions}</select></label>
