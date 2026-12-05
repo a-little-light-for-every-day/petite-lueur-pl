@@ -265,7 +265,7 @@ for(const [label,viewport] of [['desktop',{width:1440,height:960}],['mobile',{wi
    const state=await f.state();
    assert.equal(state.orders.length,2);
    const purchase=state.orders.find(o=>o.group_id===BONUS);
-   assert.deepEqual(purchase.items.map(i=>i.product_id).sort(),['scroll','stand']);
+   assert.deepEqual(purchase.items.map(i=>i.sku).sort(),['302603002303','QA-StandeE']);
    assert.equal(purchase.purchaseOption,'independent');
    assert.equal(purchase.officialBonus.rewardQuantity,1);
    assert.ok(state.orders.every(o=>o.status==='review_pending'));
