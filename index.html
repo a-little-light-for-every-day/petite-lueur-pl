@@ -1782,7 +1782,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   })();
 </script>
 <script data-pl3-cutover="1">window.PL3_OPERATING_STOREFRONT=true;window.PL3_API_ORIGIN="https://a-little-light-for-every-day.petitelueur-pl.workers.dev";window.PL2_READONLY_RPC=window.plGithubRpc;window.plGithubRpc=()=>Promise.reject(Error("3.0連線暫時不可用，請稍後重試；尚未送出訂單。"));</script>
-<script src="https://pl3-staging-api.petitelueur-pl.workers.dev/storefront-cutover.js"></script>
+<script src="./assets/pl3-storefront-cart.js"></script>
 <script id="plStoreMainCode" type="text/plain">
   function decodeBase64UrlUtf8(value){
     let b64=String(value||'').replace(/-/g,'+').replace(/_/g,'/');
@@ -2214,13 +2214,9 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const code=String(p.code||'').trim();
     const name=esc(p.title||'商品');
     const id=String(p.id||'');
-    const canOrder=activeMode!=='news'&&mode==='formal'&&p.shippingPending!==true&&isOrderable(p)&&!p.soldOut;
-    const manualReview=Boolean(id)&&p.published===true&&activeMode!=='news'&&mode==='formal'&&p.shippingPending===true&&p.manualReviewRequired===true
-      &&plPublicCampaignOpen(p)&&!deadlineExpired(p.preorderDeadline)&&Number(p.price)>0&&!p.soldOut;
+    const canOrder=Boolean(id)&&activeMode!=='news'&&mode==='formal'&&isOrderable(p)&&!p.soldOut;
+    const manualReview=canOrder&&plNeedsCartReview(p);
     const status=activeMode==='news'?'情報參考':manualReview?'運費待實算・人工審核申請':canOrder?(window.PL_STATIC_HOSTED&&!plCatalogVerified?'可先選規格':'可申請訂購'):mode==='news'?'情報參考':(window.PL_STATIC_HOSTED&&!plCatalogVerified?'即時核對中':'詢問確認');
-    // The legacy checkout requires final shipping shares. Pending-shipping applications
-    // must go to the PL3 review-only form; preselect one item without creating an order.
-    const reviewLink='https://a-little-light-for-every-day.petitelueur-pl.workers.dev/shop#cart='+encodeURIComponent(JSON.stringify([{product_id:id,quantity:1}]));
     return `<div class="plSplitItem" role="listitem">
       <div class="plSplitItemMain">
         <div class="plSplitItemTitle">${name}</div>
@@ -2231,8 +2227,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       ${exactVariantSources?`<button type="button" data-pl-source="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plSource)">選款查看官方頁 ↗</button>`:(source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">商品頁 ↗</a>`:'')}
 
 
-      ${canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">${window.PL_STATIC_HOSTED&&!plCatalogVerified?'先選規格 ＋':'規格／訂購 ＋'}</button>`:''}
-      ${manualReview?`<a class="plCatalogOrderBtn" href="${esc(reviewLink)}" onclick="event.stopPropagation()">先登記，不用付款 ＋</a>`:''}
+      ${canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:''}
+      ${manualReview?'<small class="meta">須人工審核 · 審核後付款</small>':''}
       ${activeMode==='news'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutNewsProduct(this.dataset.plAsk,event)">詢問可否代購 ♡</button>`:mode==='inquiry'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutProduct(this.dataset.plAsk,event)">詢問 ♡</button>`:''}
       </div></div>`;
   }
@@ -2522,7 +2518,10 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   // Catalog preview permits preparing a cart while live verification runs.
   // The checkout below remains blocked until authoritative Apps Script data arrives;
   // plStoreSubmitOrder independently rechecks current Notion prices, status and limits.
+  function plNeedsCartReview(p){return p?.shippingPending===true&&p?.manualReviewRequired===true;}
+  function plCartNeedsReview(){return cart.some(line=>plNeedsCartReview(productById(line.productId)));}
   function isOrderable(p){
+    if(p?.shippingPending===true) return plNeedsCartReview(p)&&p.published===true&&plPublicCampaignOpen(p)&&storeMode(p)==='formal'&&!deadlineExpired(p.preorderDeadline)&&Number(p.price)>0&&!p.soldOut;
     const statuses=productStatuses(p);
     return plPublicCampaignOpen(p) && storeMode(p)==='formal' && statuses.some(s=>['預購中','現貨','少量現貨'].includes(s))
       && !deadlineExpired(p.preorderDeadline)
@@ -3371,11 +3370,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div class="detailNote">${isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
       ${!exactVariantSources&&p.sourceUrl?`<a class="detailLink" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${/\/title\//.test(String(p.sourceUrl))?'查看官方作品商品總覽 ↗':'查看官方商品頁 ↗'}</a>`:''}
       <div class="detailPurchase">
+        ${plNeedsCartReview(p)?'<p class="meta">運費待實算。整筆申請須人工審核，審核後付款。</p>':''}
         ${selectors?`<div class="detailSelectors">${selectors}</div>`:''}
         ${exactVariantSources?`<div class="plExactSourceWrap"><span id="pl_exact_source_hint_${cssSafe(p.id)}" class="plExactSourceHint">請先選擇款式，再開啟對應的官方商品頁。</span><a id="pl_exact_source_${cssSafe(p.id)}" class="detailLink" target="_blank" rel="noopener noreferrer" style="display:none"></a></div>`:''}
         <div class="detailBuyRow">
           <div class="qty"><button type="button" onclick="detailQtyStep('${esc(p.id)}',-1)">−</button><input id="dm_q_${cssSafe(p.id)}" value="1" inputmode="numeric" onchange="normalizeDetailQty('${esc(p.id)}')"><button type="button" onclick="detailQtyStep('${esc(p.id)}',1)">＋</button></div>
-          <button class="primary" ${orderable?'':'disabled'} onclick="addDetailToCart('${esc(p.id)}')">${orderable?'加入訂購申請':(p.soldOut?'已額滿':(productStatuses(p).includes('可詢價')?'需先詢價':'目前不可下單'))}</button>
+          <button class="primary" ${orderable?'':'disabled'} onclick="addDetailToCart('${esc(p.id)}')">${orderable?'加入購物車':(p.soldOut?'已額滿':(productStatuses(p).includes('可詢價')?'需先詢價':'目前不可下單'))}</button>
         </div>
       </div>`;
     $('productOverlay').classList.remove('hidden');document.body.style.overflow='hidden';
@@ -3593,13 +3593,13 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     plRenderStarBonusCart();
     const box=$('cartLines');box.innerHTML='';
     if(!cart.length){box.innerHTML='<div class="empty">購物袋目前是空的。</div>';$('cartSummary').classList.add('hidden');$('checkout').classList.add('hidden');const oc=$('onsiteContactFields');if(oc)oc.classList.add('hidden');return}
-    cart.forEach((line,i)=>{const p=productById(line.productId)||line;const el=document.createElement('div');el.className='cartLine';el.style.gridTemplateColumns=line.image?'64px 1fr':'minmax(0,1fr)';el.innerHTML=`${line.image?`<img src="${esc(line.image)}" alt="${esc(line.title||'商品')}｜Petite Lueur PL">`:''}<div><div class="lineTop"><div><div class="lineTitle">${esc(line.title)}</div>${line.variantLabel?`<div class="lineVariant">${esc(line.variantLabel)}</div>`:''}${(Number(p.selectionPreorderLimit||0)>0||isOnsite(p))?`<div class="lineVariant">${isOnsite(p)?'現地代購：':'本團可接：'}${esc(limitText(p))}</div>`:''}</div><button class="remove" onclick="removeLine(${i})">移除</button></div><div class="lineBottom"><b>${money(line.price)}</b><div class="miniQty"><button onclick="cartStep(${i},-1)">−</button><span>${line.quantity}</span><button onclick="cartStep(${i},1)">＋</button></div></div></div>`;box.appendChild(el)});
+    cart.forEach((line,i)=>{const p=productById(line.productId)||line;const el=document.createElement('div');el.className='cartLine';el.style.gridTemplateColumns=line.image?'64px 1fr':'minmax(0,1fr)';el.innerHTML=`${line.image?`<img src="${esc(line.image)}" alt="${esc(line.title||'商品')}｜Petite Lueur PL">`:''}<div><div class="lineTop"><div><div class="lineTitle">${esc(line.title)}</div>${line.variantLabel?`<div class="lineVariant">${esc(line.variantLabel)}</div>`:''}${plNeedsCartReview(p)?'<div class="lineVariant">運費待實算 · 審核後付款</div>':''}${(Number(p.selectionPreorderLimit||0)>0||isOnsite(p))?`<div class="lineVariant">${isOnsite(p)?'現地代購：':'本團可接：'}${esc(limitText(p))}</div>`:''}</div><button class="remove" onclick="removeLine(${i})">移除</button></div><div class="lineBottom"><b>${money(line.price)}</b><div class="miniQty"><button onclick="cartStep(${i},-1)">−</button><span>${line.quantity}</span><button onclick="cartStep(${i},1)">＋</button></div></div></div>`;box.appendChild(el)});
     const subtotal=cart.reduce((s,x)=>s+Number(x.price||0)*Number(x.quantity||0),0);const count=cart.reduce((s,x)=>s+Number(x.quantity||0),0);const onsite=cartHasOnsite(),hasSelection=cartHasSelection(),hasJapan=cartHasJapanProxy();$('cartSummary').classList.remove('hidden');$('checkout').classList.remove('hidden');const oc=$('onsiteContactFields');if(oc)oc.classList.toggle('hidden',!onsite);
     let feeNote='';
     if(hasSelection&&!hasJapan)feeNote='此單為飾品選物：不計日本境內與國際運費，後續僅依實際情況收取台灣配送／包材費。';
     else if(hasSelection&&hasJapan)feeNote='此單同時含飾品選物與日本代購：飾品選物不計日本境內／國際運費；日本代購的日本境內運費依同筆官方訂單實際購入商品件數分攤（含 PL 自購），國際運費／稅費依份數分攤。';
     else feeNote='海外境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；國際運費與可能稅費依當團規則及實際帳單分攤；包材與台灣配送於二補通知。';
-    $('cartSummary').innerHTML=`<div class="sumrow"><span>商品件數</span><b>${count} 件</b></div><div class="sumrow total"><span></span><b>${money(subtotal)}</b></div><div class="meta">${onsite?'此單含日本現地代購：送出後以主購現場實際購得為準；購得後再依流程通知付款。':'此步驟是送出訂購申請，主購確認商品與金額後才會付款通知；付款核對完成才正式成立。'}<br>${feeNote}</div>${subtotal>orderMaxTwd?`<div class="statusMsg bad">已超過單筆上限，請拆單。</div>`:''}`;
+    $('cartSummary').innerHTML=`<div class="sumrow"><span>商品件數</span><b>${count} 件</b></div><div class="sumrow total"><span></span><b>${money(subtotal)}</b></div><div class="meta">${plCartNeedsReview()?'此購物車含須人工審核商品。整筆申請會先由 PL 審核，審核前請勿付款。':onsite?'此單含日本現地代購：送出後以主購現場實際購得為準；購得後再依流程通知付款。':'此步驟是送出訂購申請，主購確認商品與金額後才會付款通知；付款核對完成才正式成立。'}<br>${feeNote}</div>${subtotal>orderMaxTwd?`<div class="statusMsg bad">已超過單筆上限，請拆單。</div>`:''}`;
   }
   function removeLine(i){cart.splice(i,1);saveCart();renderCart();renderProducts()}
   function cartStep(i,delta){const line=cart[i],p=productById(line.productId);if(!line||!p)return;const next=line.quantity+delta;if(next<1){removeLine(i);return}const max=maxFor(p);const other=perVariantLimit(p)?variantQtyInCart(line.productId,line.variantLabel,i):cart.filter((_,idx)=>idx!==i).filter(x=>String(x.productId)===String(line.productId)).reduce((s,x)=>s+Number(x.quantity||0),0);const allowed=Math.min(max,serverRemaining(p,line.variantLabel));if(other+next>allowed){alert(allowed<=0?'此規格目前已額滿':('目前最多還可加入 '+Math.max(0,allowed-other)+' 件'));return}line.quantity=next;saveCart();renderCart();renderProducts()}
