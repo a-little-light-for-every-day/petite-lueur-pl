@@ -1197,6 +1197,26 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 #plQuickExternal .customerQuickGrid>button:last-child{grid-column:1/-1}
 @media(max-width:350px){#plQuickExternal .customerQuickGrid{grid-template-columns:1fr}}
 </style>
+<style id="plCatalogLayoutControls">
+#shop .plCatalogProductsLabel{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#shop .plCatalogViewPicker{display:inline-flex;gap:4px;background:#f6f0eb;border:1px solid #e2d8cf;border-radius:12px;padding:3px}
+#shop .plCatalogViewPicker button{min-height:44px;padding:4px 12px;border:0;border-radius:8px;background:transparent;color:#594740;font-family:inherit;font-weight:700;font-size:.9rem;line-height:1.2;cursor:pointer}
+#shop .plCatalogViewPicker button[aria-pressed="true"]{background:#75574f;color:white}
+#shop .plCatalogViewPicker :focus-visible{outline:2px solid #87594d;outline-offset:-2px}
+#shop #productGrid.plCatalogListView .plFormalCards{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#shop #productGrid.plCatalogListView .plFormalCard{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+#shop #productGrid.plCatalogListView .plFormalCard:has(>img){grid-template-columns:clamp(66px,20vw,112px) minmax(0,1fr)}
+#shop #productGrid.plCatalogListView .plFormalCard>img{grid-row:1;grid-column:1;width:100%;max-height:112px;aspect-ratio:1;object-fit:contain}
+#shop #productGrid.plCatalogListView .plFormalCard:has(>img)>.plFormalCardInfo{grid-row:1;grid-column:2}
+#shop #productGrid.plCatalogGridView .plFormalCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px}
+#shop #productGrid.plCatalogGridView .plFormalCard{display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:12px;gap:10px}
+#shop #productGrid.plCatalogGridView .plFormalCard>img{width:100%;aspect-ratio:1;object-fit:contain;max-height:200px}
+#shop #productGrid .plFormalCardInfo,#shop #productGrid .plFormalCardInfo details{min-width:0;overflow-wrap:anywhere}
+#shop #productGrid.plCatalogGridView .plFormalCardInfo .plSplitItemActions{display:flex;flex-wrap:wrap;max-width:100%}
+#shop #productGrid.plCatalogGridView .plFormalCardInfo .plSplitItemActions a,#shop #productGrid.plCatalogGridView .plFormalCardInfo .plSplitItemActions button{white-space:normal}
+@media(min-width:761px){#shop #productGrid.plCatalogGridView .plFormalCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1041px){#shop #productGrid.plCatalogGridView .plCatalogAllCampaigns .plFormalCards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
 </head>
 <body>
 <header class="legacyHeader">
@@ -2010,7 +2030,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
   function plKimiShinuNormalizeProducts(items){return Array.isArray(items)?items.map(row=>plYonaNormalizeProduct(plKimiShinuNormalizeProduct(row))):[];}
   function plKimiShinuNormalizeCampaigns(items){return Array.isArray(items)?items.map(plKimiShinuNormalizeProduct):[];}
-  let activeMode='all';let products=[];let campaigns=[];let newsItems=plKimiShinuNormalizeProducts(INITIAL_STORE_DATA.news||[]);let lookupToken='';let lookupOtpTimer=null;let activeKind='全部';let activeCampaign='全部';let activeType='全部';let viewMode=localStorage.getItem('pl-catalog-view-v9.48.13')||'list';let orderMaxTwd=22000;let siteSettings={};let cart=loadCart();
+  let activeMode='all';let products=[];let campaigns=[];let newsItems=plKimiShinuNormalizeProducts(INITIAL_STORE_DATA.news||[]);let lookupToken='';let lookupOtpTimer=null;let activeKind='全部';let activeCampaign='全部';let activeType='全部';let viewMode=(()=>{try{const stored=localStorage.getItem('pl-catalog-layout-v1');if(stored==='grid'||stored==='list')return stored;}catch{}return matchMedia('(max-width:760px)').matches?'list':'grid';})();let orderMaxTwd=22000;let siteSettings={};let cart=loadCart();
   let plSplitGroups=[];let plSplitLastRefresh='';let plSplitLoading=false;let plSplitActiveGroupId='';
   let plCatalogInitFinished=false, plCatalogBootStarted=false, plCatalogLoaded=false;
   let plCatalogVerified=!window.PL_STATIC_HOSTED; // Static preview is never orderable until live confirmation.
@@ -2535,7 +2555,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   }
   function setView(mode,rerender=true){
     viewMode=mode==='grid'?'grid':'list';
-    localStorage.setItem('pl-catalog-view-v9.48.13',viewMode);
+    if(rerender){try{localStorage.setItem('pl-catalog-layout-v1',viewMode);}catch{}}
     const host=$('productGrid');
     if(host){
       host.classList.toggle('plCatalogGridView',viewMode==='grid');
@@ -2545,6 +2565,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     if(g)g.classList.toggle('active',viewMode==='grid');
     if(l)l.classList.toggle('active',viewMode==='list');
     const vs=$('viewSelect');if(vs)vs.value=viewMode;
+    host?.querySelectorAll('[data-catalog-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.catalogView===viewMode)));
     // CSS layout change only. Do not rerender and remount embedded X iframe.
   }
   function resetFilters(){activeCampaign='全部';activeType='全部';applyKind('全部',false);$('searchInput').value='';renderBrowseFilters();renderProducts()}
@@ -2702,7 +2723,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   function bindAnchorOffset(){
     document.querySelectorAll('a[href^="#"]').forEach(a=>{
       const href=a.getAttribute('href');
-      if(!href||href==='#')return;
+      if(!href||href==='#'||a.dataset.plDock==='shop')return;
       a.addEventListener('click',function(ev){
         const id=href.slice(1);
         const target=id==='top' ? (document.querySelector('main#top .legacyHero')||document.getElementById('top')) : document.getElementById(id);
@@ -3152,6 +3173,18 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   let plCatalogSelectedKey='';
   let plCatalogVisibleGroups=[];
   let plCatalogSort='new';
+  let plDockGroupJump=false;
+  function plOpenFormalStoreAtGroups(event){
+    if(event&&(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey))return;
+    event?.preventDefault();
+    if(activeMode!=='formal')plOpenFormalStore();
+    if(location.hash!=='#shop'&&history.replaceState)history.replaceState(null,'','#shop');
+    window.dispatchEvent(new Event('plDockRoute'));
+    const target=$('plShopGroupPicker');
+    plDockGroupJump=!target&&!plCatalogVerified;
+    scrollToAnchorWithOffset(target?'#plShopGroupPicker':'#shop',false);
+  }
+
   function plOpenFormalStore(){
     plCatalogSelectedKey='';activeCampaign='全部';activeType='全部';activeKind='全部';
     setStoreMode('formal');
@@ -3281,7 +3314,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const gallery=currentItems.filter(p=>activeType==='全部'||inferProductType(p)===activeType);
     if($('resultCount'))$('resultCount').textContent=current?`共 ${list.length} 件商品｜目前團次 ${gallery.length} 件`:`全部團次｜${gallery.length} 件商品`;
     const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet')+(!current?' plCatalogAllCampaigns':'');
-    el.innerHTML=`<aside class="plCatalogSidebar" aria-label="團次快速選擇">
+    el.innerHTML=`<aside id="plShopGroupPicker" class="plCatalogSidebar" aria-label="團次快速選擇">
       <div class="plCatalogNavHead"><strong>✦ 所有團次</strong><small>${groups.length} 組</small></div>
       <label class="plCatalogChooser">選擇團次<select aria-label="選擇團次" onchange="plSelectCatalogGroup(Number(this.value))"><option value="-1" ${!current?'selected':''}>全部團次</option>${mobileOptions}</select></label>
       <label class="plCatalogChooser">排列順序<select aria-label="排列順序" onchange="plCatalogSort=this.value;renderProducts()"><option value="new" ${plCatalogSort==='new'?'selected':''}>新上架優先</option><option value="old" ${plCatalogSort==='old'?'selected':''}>舊上架優先</option></select></label>
@@ -3308,11 +3341,17 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div class="plCatalogDetailHead"><span class="plInfoStatus">✦ ${esc(status)}</span><h3>${esc(title)}</h3>
       <div class="plCatalogDetailMeta"><span>${gallery.length} 件商品</span></div></div>
       ${currentItems.some(p=>String(p.campaignCode)==='WEVERSE-PLAVE-STARTRACE-261106')?`<section class="noticeBox bonus" style="padding:16px;margin:12px 0;border-radius:12px" aria-label="STAR TRACE 滿額特典與排卡"><strong>滿額特典與排卡</strong><p>每滿 ₩50,000 取得 1 個分配資格；合併團實際到卡後，依志願抽順位分配。</p><p>選擇商品加入購物袋後，即可在本商店填寫第 1～5 志願、是否接受重複卡，並查看資格試算。</p><button type="button" class="primary" onclick="openCart()">開啟購物袋・填寫排卡志願 →</button><p class="meta">PL 預購截止：2026/11/06 10:00（台灣時間）；資格依官方實際認列金額核對。</p></section>`:''}
-      <div class="plCatalogProductsLabel"><strong>商品清單</strong></div>
+      <div class="plCatalogProductsLabel"><strong>商品清單</strong>
+        <div class="plCatalogViewPicker" role="group" aria-label="商品顯示方式">
+          <button type="button" data-catalog-view="list" aria-pressed="${viewMode==='list'}" onclick="setView('list')">條列</button>
+          <button type="button" data-catalog-view="grid" aria-pressed="${viewMode==='grid'}" onclick="setView('grid')">格狀</button>
+        </div>
+      </div>
       <div class="plFormalKinds" role="group" aria-label="商品種類">${['全部',...new Set(currentItems.map(inferProductType).filter(Boolean))].map(k=>`<button type="button" data-pl-kind="${esc(k)}" aria-pressed="${activeType===k}">${esc(k==='全部'?'全部商品':k)}</button>`).join('')}</div>
       ${gallery.length?`<div class="plFormalCards">${gallery.filter(p=>storeMode(p)!=='formal').map(p=>plCampaignItemHtml(p,!tweet)).join('')}</div>`:'<div class="empty">此團次目前沒有符合分類的商品。</div>'}
     </section>`;
     box.appendChild(el);
+    if(plDockGroupJump){plDockGroupJump=false;if(location.hash==='#shop'&&activeMode==='formal')requestAnimationFrame(()=>{if(location.hash==='#shop'&&activeMode==='formal')scrollToAnchorWithOffset('#plShopGroupPicker',false);});}
     const cardHost=el.querySelector('.plFormalCards');if(cardHost)plRenderFormalCards(cardHost,gallery.filter(p=>storeMode(p)==='formal'));
     el.querySelectorAll('[data-pl-kind]').forEach(btn=>btn.addEventListener('click',()=>setTypeSelect(btn.dataset.plKind)));
     el.querySelectorAll('[data-pl-group-index]').forEach(btn=>btn.addEventListener('click',()=>plSelectCatalogGroup(Number(btn.dataset.plGroupIndex))));
@@ -4106,12 +4145,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 </script>
 <nav class="customerMobileNav plFourDock" aria-label="手機底部導覽">
   <a href="#top" data-pl-dock="home"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22m3%2010%209-7%209%207v10a1%201%200%200%201-1%201h-5v-7H9v7H4a1%201%200%200%201-1-1z%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>首頁</b></a>
-  <a href="#shop" onclick="plOpenFormalStore()" data-pl-dock="shop"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M3%209%205%204h14l2%205v2a3%203%200%200%201-4.5%202.6%203%203%200%200%201-4.5%200%203%203%200%200%201-4.5%200A3%203%200%200%201%203%2011zm2%205v7h14v-7%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>商店</b></a>
+  <a href="#shop" onclick="plOpenFormalStoreAtGroups(event)" data-pl-dock="shop"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M3%209%205%204h14l2%205v2a3%203%200%200%201-4.5%202.6%203%203%200%200%201-4.5%200%203%203%200%200%201-4.5%200A3%203%200%200%201%203%2011zm2%205v7h14v-7%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>商店</b></a>
   <button type="button" onclick="openCart()" id="plDockCart"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M3%204h2l3%2011h10l3-7H6m3%2011a1%201%200%201%200%200%202%201%201%200%200%200%200-2m8%200a1%201%200%201%200%200%202%201%201%200%200%200%200-2%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>購物袋</b><span id="plDockCartCount" hidden aria-hidden="true"></span></button>
   <button type="button" onclick="plOpenQuickService('progress')"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>進度與其他</b></button>
 </nav>
 <script>
-(function(){const dock=document.querySelector('.plFourDock');function mark(){const h=location.hash;for(const item of dock.querySelectorAll('[data-pl-dock]')){const selected=item.dataset.plDock==='home'?(!h||h==='#top'):h==='#shop';if(selected)item.setAttribute('aria-current','location');else item.removeAttribute('aria-current')}}mark();window.addEventListener('hashchange',mark);})();
+(function(){const dock=document.querySelector('.plFourDock');function mark(){const h=location.hash;for(const item of dock.querySelectorAll('[data-pl-dock]')){const selected=item.dataset.plDock==='home'?(!h||h==='#top'):h==='#shop';if(selected)item.setAttribute('aria-current','location');else item.removeAttribute('aria-current')}}mark();window.addEventListener('hashchange',mark);window.addEventListener('plDockRoute',mark);})();
 </script>
 
 
