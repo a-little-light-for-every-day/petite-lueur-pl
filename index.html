@@ -3355,7 +3355,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <div class="detailRow"><div class="detailLabel">商品類型</div><div class="detailValue">${esc(inferProductType(p))}</div></div>
         <div class="detailRow"><div class="detailLabel">台幣訂購價</div><div class="detailValue">${money(p.price)}${plEffectiveRateHtml(p)}</div></div>
         ${!isSelection(p)&&Number(p.priceJpy||0)>0?`<div class="detailRow"><div class="detailLabel">日本售價</div><div class="detailValue">¥${Math.round(Number(p.priceJpy)).toLocaleString('ja-JP')}</div></div>`:''}
-        ${!isSelection(p)?`<div class="detailRow"><div class="detailLabel">國際運費換算</div><div class="detailValue">${shares == null ? '待確認（依實際入庫包裝核定）' : shares + ' 份'}</div></div>`:''}
+        ${!isSelection(p)?`<div class="detailRow"><div class="detailLabel">國際運費換算</div><div class="detailValue">${p.shippingPending===true ? '運費待實算（以二補為準）' : shares == null ? '待確認（依實際入庫包裝核定）' : shares + ' 份'}</div></div>`:''}
         ${!isSelection(p)&&rate?`<div class="detailRow"><div class="detailLabel">${isOnsite(p)?'現地代購換算':'商品款換算'}</div><div class="detailValue">單件 ¥${Math.round(Number(p.priceJpy)).toLocaleString('ja-JP')} × ${rate.toFixed(2)}，無條件進位至 NT$5<small>${isOnsite(p)?'此倍率由本次日本現地代購團次統一設定。':'依單件商品的官方日圓售價分級，不是依商品尺寸或重量。'}</small></div></div>`:''}
         ${isOnsite(p)?`<div class="detailRow"><div class="detailLabel">現地可接</div><div class="detailValue">${Number.isFinite(Number(p.remaining))?`目前剩 ${Number(p.remaining)} 件`:`以主購現場確認為準`}<small>送出訂購申請不代表已成功購得；以主購現場實際拿到商品為準。</small></div></div>`:''}
         ${p.preorderDeadline?`<div class="detailRow"><div class="detailLabel">預購截止</div><div class="detailValue">${esc(p.preorderDeadlineLabel||p.preorderDeadline)}</div></div>`:''}
