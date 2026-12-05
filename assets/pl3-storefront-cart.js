@@ -8,6 +8,7 @@
  const bonusCampaigns=new Map(),bonusProducts=new Map(),bonusPanels=new Map();
  const bonusStorage='pl3-independent-purchase-v1';
  let bonusCatalogLoaded=false;
+ let checkoutSubmitting=false;
  let independentChoices=new Set();
  try{const saved=JSON.parse(sessionStorage.getItem(bonusStorage)||'[]');if(Array.isArray(saved))independentChoices=new Set(saved.filter(id=>typeof id==='string'));}catch{}
  function saveIndependentChoices(){try{sessionStorage.setItem(bonusStorage,JSON.stringify([...independentChoices]));}catch{}}
@@ -54,6 +55,7 @@
    window.renderCart();
  }
  function refreshOfficialBonus(){
+   if(checkoutSubmitting)return;
    const anchor=document.getElementById('cartSummary');
    if(!anchor)return;
    const groups=officialBonusGroups();
@@ -186,6 +188,29 @@ function plLowkeyCheckoutCopy(){
    }
    const note=document.createElement('p');note.textContent='填寫申請資料，在本頁完成 Email 驗證後直接送出；商品與選填的採購方式、排卡志願會一併保存。';checkout.prepend(note);
    const btn=el('submitOrderBtn');btn.textContent='驗證並送出訂購申請 →';
+   const overlay=el('cartOverlay'),feedback=el('submitMsg');
+   feedback?.setAttribute('role','status');
+   let lockedElements=[];
+   function setCheckoutLocked(locked){
+    checkoutSubmitting=locked;
+    if(!locked){
+     for(const node of lockedElements.reverse())node.inert=false;
+     lockedElements=[];
+     overlay?.removeAttribute('aria-busy');
+     refreshOfficialBonus();
+     return;
+    }
+    const drawerBody=checkout.parentElement, drawerHead=overlay?.querySelector('.drawerHead');
+    const nodes=[drawerHead,...(drawerBody?.children||[]),...checkout.children];
+    lockedElements=nodes.filter(node=>node&&node!==checkout&&node!==feedback&&node!==btn&&!node.inert);
+    for(const node of lockedElements)node.inert=true;
+    overlay?.setAttribute('aria-busy','true');
+   }
+   const originalClose=window.closeCart;
+   if(typeof originalClose==='function')window.closeCart=function(){
+    if(busy)return;
+    return originalClose.apply(this,arguments);
+   };
    const show=(text,kind='warn')=>{if(typeof msg==='function')msg('submitMsg',text,kind);};
    const request=async(path,body,bearer='',qaKey='')=>{if(qaKey&&(!qa||path!=='/api/auth/request-code'))throw Error('QA 請求不符合隔離條件');const same=base===location.origin;const r=await fetch(base+path,{method:body===undefined?'GET':'POST',credentials:same?'same-origin':'omit',...(qaKey?{redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'}:{}),headers:{...(body===undefined?{}:{'Content-Type':'application/json',...(same?{'X-PL3-Admin-Action':'1'}:{})}),...(bearer?{Authorization:'Bearer '+bearer}:{}),...(qaKey?{'X-PL3-QA-OTP-Secret':qaKey}:{})},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.ok===false){if(r.status===401&&bearer){token='';verifiedEmail='';}throw Error(d.error||d.message||'目前無法完成，請稍後重試。');}return d;};
    const email=()=>{const e=value('customerEmail').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e))throw Error('請確認 Email 格式');if(qa&&!qaBuyers.includes(e))throw Error('QA 客人請使用 pl3-qa-buyer1 或 pl3-qa-buyer2@example.invalid');return e;};
@@ -205,7 +230,7 @@ function plLowkeyCheckoutCopy(){
      if(groups.has('PL-READY-TAIWAN')&&delivery==='黑貓宅急便－抵台後併入第二次付款')throw Error('台灣現貨沒有二補，請選賣貨便、交貨便或黑貓運費到付。');
      const prefs=new Map([...groups.keys()].map(id=>[id,id===star?preference:plDraft(id)]));
      const purchaseOptions=officialBonusPayload();
-     busy=true;btn.disabled=true;send.disabled=true;btn.textContent='正在驗證與送出…';show('');
+     busy=true;btn.disabled=true;send.disabled=true;btn.textContent='正在驗證與送出…';setCheckoutLocked(true);show('正在送出原本的申請，請稍候。');
      if(!token||verifiedEmail!==e){let restored=false;if(base===location.origin){try{const session=await request('/api/auth/session');restored=session.email?.toLowerCase()===e;}catch{}}
       if(!restored){if(requestedEmail!==e||!/^\d{6}$/.test(value('plInlineOtp')))throw Error('請先寄送並填寫這個 Email 的六位數驗證碼');const verified=await request('/api/auth/verify-code',{email:e,code:value('plInlineOtp')});token=verified.token;}verifiedEmail=e;
      }
@@ -243,7 +268,7 @@ function plLowkeyCheckoutCopy(){
      }
      show(notices.join(''),'ok');
     }catch(e){if(completed.length){if(typeof renderCart==='function')renderCart();checkout.classList.remove('hidden');}show((completed.length?'已保存 '+completed.join('、')+'；其他商品尚未送出：':'')+e.message);}
-    finally{busy=false;btn.disabled=false;send.disabled=false;btn.textContent='驗證並送出訂購申請 →';}
+    finally{busy=false;setCheckoutLocked(false);btn.disabled=false;send.disabled=false;btn.textContent='驗證並送出訂購申請 →';}
    };
    const originalRender=window.renderCart;if(typeof originalRender==='function')window.renderCart=function(){const r=originalRender.apply(this,arguments);if(typeof cart!=='undefined'&&cart.length)btn.hidden=false;return r;};
   }
