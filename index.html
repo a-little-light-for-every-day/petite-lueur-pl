@@ -1084,7 +1084,21 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
 #shop .plEditorialCover{width:100%;max-height:270px;object-fit:contain;border-radius:12px;background:#f8f2ed;margin:0 0 6px;display:block}
 </style>
-<style>.plCatalogChooser{display:grid;gap:5px;margin:.7rem;font-weight:600}.plCatalogChooser select,.plFormalCard select{min-height:44px;font-size:16px;width:100%;min-width:0}.plFormalKinds{display:flex;gap:8px;overflow:auto;padding:5px 0 10px;white-space:nowrap}.plFormalKinds button{flex:none;min-height:40px}.plFormalKinds button[aria-pressed=true]{color:#fff;background:#713f56}.plFormalCards{display:grid;gap:14px}.plFormalCard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px;padding:14px;border:1px solid #e8dbe1;border-radius:16px}.plFormalCard>img{display:block;width:100%;height:auto;max-height:360px;object-fit:contain}.plFormalCardInfo{min-width:0}.plFormalCardInfo summary{cursor:pointer}.plFormalCardInfo label{display:grid;gap:5px}.plCatalogOfficialPanel[hidden]{display:none!important}.plFormalCard .plSplitItem{margin:8px 0}@media(max-width:760px){#shop .plCatalogSidebar{display:block!important;position:static!important;max-height:none!important}.plFormalCard{grid-template-columns:minmax(0,1fr)}.plFormalCard>img{max-height:320px}}</style></head>
+<style>.plCatalogChooser{display:grid;gap:5px;margin:.7rem;font-weight:600}.plCatalogChooser select,.plFormalCard select{min-height:44px;font-size:16px;width:100%;min-width:0}.plFormalKinds{display:flex;gap:8px;overflow:auto;padding:5px 0 10px;white-space:nowrap}.plFormalKinds button{flex:none;min-height:40px}.plFormalKinds button[aria-pressed=true]{color:#fff;background:#713f56}.plFormalCards{display:grid;gap:14px}.plFormalCard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:16px;padding:14px;border:1px solid #e8dbe1;border-radius:16px}.plFormalCard>img{display:block;width:100%;height:auto;max-height:360px;object-fit:contain}.plFormalCardInfo{min-width:0}.plFormalCardInfo summary{cursor:pointer}.plFormalCardInfo label{display:grid;gap:5px}.plCatalogOfficialPanel[hidden]{display:none!important}.plFormalCard .plSplitItem{margin:8px 0}@media(max-width:760px){#shop .plCatalogSidebar{display:block!important;position:static!important;max-height:none!important}.plFormalCard{grid-template-columns:minmax(0,1fr)}.plFormalCard>img{max-height:320px}}</style><style id="plCatalogDesktopWidth">
+/* When the official panel is hidden, do not reserve a desktop column for it. */
+@media(min-width:1041px){
+  #shop #productGrid.plCatalogHost .plCatalogLayout:has(>.plCatalogOfficialPanel[hidden]){
+    grid-template-columns:minmax(185px,245px) minmax(0,1fr);
+  }
+  #shop #productGrid.plCatalogHost .plCatalogLayout:has(>.plCatalogOfficialPanel[hidden])>.plCatalogSidebar{
+    grid-column:1;grid-row:1;
+  }
+  #shop #productGrid.plCatalogHost .plCatalogLayout:has(>.plCatalogOfficialPanel[hidden])>.plCatalogDetail{
+    grid-column:2;grid-row:1;
+  }
+}
+</style>
+</head>
 <body>
 <header class="legacyHeader">
     <div class="legacyTopbar">
