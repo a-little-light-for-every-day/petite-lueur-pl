@@ -604,7 +604,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 #shop .plModeTab{padding:10px 15px;border-radius:13px;font-size:13px;font-weight:700}
 #shop .plModeHint{font-size:12px;margin:0 0 19px;padding:0;color:#847269}
 #shop #plSplitEntry.hidden{display:none!important}
-@media(min-width:761px){#shop #plAdvancedFilters{display:none!important}}
+#shop #plAdvancedFilters{display:none!important}
 #shop .plAdvancedFilters{margin:0 0 24px;border:1px solid #e5d9d0;border-radius:15px;background:#fffaf6;overflow:hidden}
 #shop .plAdvancedFilters>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:53px;padding:12px 18px;font-size:13px;font-weight:750;color:#634d45}
 #shop .plAdvancedFilters>summary::-webkit-details-marker{display:none}
@@ -1098,6 +1098,34 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   #shop #productGrid.plCatalogHost .plCatalogLayout:has(>.plCatalogOfficialPanel[hidden])>.plCatalogDetail{
     grid-column:2;grid-row:1;
   }
+}
+</style>
+<style id="plCatalogControlTheme">
+/* Match the shop tabs without changing how the native dropdowns work. */
+#shop .plCatalogLayout{
+  --pl-control-line:#dfd2cc;
+  --pl-control-ink:#65534e;
+  --pl-control-accent:#765650;
+}
+#shop .plCatalogChooser select,
+#shop .plFormalKinds button{
+  appearance:none;font-family:inherit;color:var(--pl-control-ink);background-color:#fff;
+  border:1px solid var(--pl-control-line);border-radius:13px;line-height:1.35;
+}
+#shop .plCatalogChooser select{
+  width:100%;min-height:44px;padding:10px 34px 10px 12px;font-size:16px;font-weight:600;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23765650' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 11px center;
+}
+#shop .plFormalKinds{padding:5px 3px 9px;scrollbar-width:thin}
+#shop .plFormalKinds button{min-height:40px;padding:8px 13px;font-size:13px;font-weight:700}
+#shop .plFormalKinds button[aria-pressed="true"]{color:#fff;background:var(--pl-control-accent);border-color:var(--pl-control-accent)}
+@media(hover:hover){
+  #shop .plCatalogChooser select:hover,#shop .plFormalKinds button:not([aria-pressed="true"]):hover{background-color:#f7eee8}
+}
+#shop .plCatalogChooser select:focus-visible,#shop .plFormalKinds button:focus-visible{outline:2px solid var(--pl-control-accent);outline-offset:1px}
+@media(max-width:760px){
+  #shop .plFormalKinds button{min-height:44px}
 }
 </style>
 </head>
