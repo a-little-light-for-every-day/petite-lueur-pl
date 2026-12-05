@@ -4,6 +4,125 @@
  const base=String(window.PL3_API_ORIGIN||'');if(!/^https:\/\//.test(base))throw Error('安全服務未設定，尚未送出訂單。');const old=window.PL2_READONLY_RPC||window.plGithubRpc;
  
   const plPG=new Map(),plPP=new Map(),star='WEVERSE-PLAVE-STARTRACE-261106';
+ // Keep official purchase rewards separate from existing member-card preferences.
+ const bonusCampaigns=new Map(),bonusProducts=new Map(),bonusPanels=new Map();
+ const bonusStorage='pl3-independent-purchase-v1';
+ let bonusCatalogLoaded=false;
+ let independentChoices=new Set();
+ try{const saved=JSON.parse(sessionStorage.getItem(bonusStorage)||'[]');if(Array.isArray(saved))independentChoices=new Set(saved.filter(id=>typeof id==='string'));}catch{}
+ function saveIndependentChoices(){try{sessionStorage.setItem(bonusStorage,JSON.stringify([...independentChoices]));}catch{}}
+ function officialBonusGroups(){
+   const groups=new Map();
+   for(const line of cart){
+     const id=String(line.productId),p=productById(id)||bonusProducts.get(id),key=String(p?.campaignCode||'');
+     if(!key)continue;
+     if(!groups.has(key))groups.set(key,[]);
+     groups.get(key).push({id,quantity:Number(line.quantity),product:bonusProducts.get(id)||p});
+   }
+   return groups;
+ }
+ function officialBonusMoney(amount,currency){
+   return ({JPY:'¥',KRW:'₩',TWD:'NT$',USD:'US$'}[currency]||String(currency||'')+' ')+Number(amount).toLocaleString('zh-TW');
+ }
+ function officialBonusEligibility(settings,lines){
+   const currency=String(settings.currency||'JPY').toUpperCase(),scope=new Set(Array.isArray(settings.productIds)?settings.productIds.map(String):[]);
+   const target=lines.filter(x=>!scope.size||scope.has(x.id));
+   const quantity=target.reduce((sum,x)=>sum+x.quantity,0);
+   const reward=Number(settings.rewardQuantity)||0;
+   const count=Number(settings.minimumQuantity)||0, minimum=Number(settings.minimumAmount)||0;
+   const result={eligible:false,expected:0,unknown:false,rule:''};
+   if(settings.condition==='per_order'){result.rule='每筆符合資格的官單';result.eligible=quantity>0;}
+   else if(settings.condition==='specified_product'){result.rule='官單包含指定商品';result.eligible=quantity>0;}
+   else if(settings.condition==='specified_quantity'){result.rule='指定商品滿 '+count+' 件';result.eligible=count>0&&quantity>=count;if(result.eligible&&settings.repeatThreshold===true)result.expected=reward*Math.floor(quantity/count);}
+   else if(settings.condition==='minimum_amount'){
+     result.rule='符合資格的商品滿 '+officialBonusMoney(minimum,currency);
+     result.unknown=target.some(x=>!(Number(x.product?.officialUnitPrice)>0)||String(x.product?.officialCurrency||'').toUpperCase()!==currency);
+     const subtotal=target.reduce((sum,x)=>sum+Number(x.product?.officialUnitPrice||0)*x.quantity,0);
+     result.eligible=minimum>0&&quantity>0&&!result.unknown&&subtotal>=minimum;
+     if(result.eligible&&settings.repeatThreshold===true)result.expected=reward*Math.floor(subtotal/minimum);
+   }
+   if(result.eligible&&!result.expected)result.expected=reward;
+   return result;
+ }
+ function officialBonusCanChoose(settings,lines){
+   return !!settings?.enabled&&settings.allowIndependent===true&&settings.status==='available'&&officialBonusEligibility(settings,lines).eligible;
+ }
+ window.plIndependentBonusNeedsReview=()=>independentChoices.size>0&&[...officialBonusGroups().keys()].some(id=>independentChoices.has(id));
+ function setIndependentChoice(id,value){
+   if(value)independentChoices.add(id);else independentChoices.delete(id);
+   saveIndependentChoices();
+   window.renderCart();
+ }
+ function refreshOfficialBonus(){
+   const anchor=document.getElementById('cartSummary');
+   if(!anchor)return;
+   const groups=officialBonusGroups();
+   // Do not discard a choice just because the initial public catalogue is still loading.
+   if(!cart.length||bonusCatalogLoaded&&cart.every(line=>productById(line.productId)?.campaignCode)){
+     for(const id of independentChoices)if(!groups.has(id)){independentChoices.delete(id);saveIndependentChoices();}
+   }
+   for(const [id,panel] of bonusPanels){
+     if(!groups.has(id)||(!bonusCampaigns.get(id)?.settings?.enabled&&!independentChoices.has(id))){
+       panel.remove();bonusPanels.delete(id);
+     }
+   }
+   for(const [id,lines] of groups){
+     const config=bonusCampaigns.get(id),settings=config?.settings||{};
+     const chosen=independentChoices.has(id);
+     if(!settings.enabled&&!chosen)continue;
+     const available=officialBonusCanChoose(settings,lines);
+     const estimate=officialBonusEligibility(settings,lines);
+     const signature=JSON.stringify([config,chosen,available,estimate]);
+     let panel=bonusPanels.get(id);
+     if(panel?.dataset.signature===signature)continue;
+     const p=document.createElement('section');p.dataset.signature=signature;p.dataset.officialBonusGroup=id;p.className='noticeBox bonus';p.style.cssText='margin:12px 0;overflow-wrap:anywhere';
+     const add=(tag,copy)=>{const node=document.createElement(tag);node.textContent=copy;p.append(node);return node;};
+     add('h3',(config?.title||id)+'｜官方購買特典');
+     if(settings.enabled){
+       add('p',settings.name||'官方購買特典');
+       try{const src=new URL(settings.imageUrl);if(src.protocol==='https:'){const img=document.createElement('img');img.src=src.href;img.alt=settings.name||'官方特典原圖';img.loading='lazy';img.referrerPolicy='no-referrer';img.style.cssText='display:block;width:min(100%,160px);height:auto;margin:8px 0';p.append(img);}}catch{}
+       if(estimate.rule)add('p',estimate.rule+(Number(settings.rewardQuantity)>0?'，贈送 '+Number(settings.rewardQuantity)+' 份。':'。'));
+       const status={available:'供應中，送完為止。',sold_out:'官方特典已送完，不再開放以特典為目的的獨立官單。',pending:'特典供應狀態待確認，目前不開放獨立官單。'}[settings.status]||'特典供應狀態待確認。';
+       add('p',status);
+       if(settings.status==='available'&&estimate.unknown)add('p','部分商品官價或幣別待核對，暫無法確認是否達標。');
+       else if(settings.status==='available'&&estimate.expected>0)add('p','以本團購物袋商品試算，獨立官單預估 '+estimate.expected+' 份；以官方實際認列與配發為準，不保證取得。');
+       else if(settings.status==='available')add('p','目前本團購物袋商品尚未符合特典條件。');
+       if(settings.notes)add('p',String(settings.notes));
+     }
+     if(available||chosen){
+       const fieldset=document.createElement('fieldset');fieldset.style.cssText='border:0;padding:0;margin:8px 0;min-width:0';
+       const legend=document.createElement('legend');legend.textContent='本團採購方式';fieldset.append(legend);
+       for(const [value,labelText] of [['merge','合併官單採購'],['independent','獨立官單採購（希望取得官方購買特典）']]){
+         const label=document.createElement('label');label.style.cssText='display:flex;align-items:flex-start;gap:8px;margin:4px 0;padding:8px 0';
+         const input=document.createElement('input');input.type='radio';input.name='plOfficialPurchase-'+id;input.value=value;
+         input.style.cssText='margin:3px 0 0;flex:0 0 auto';input.checked=chosen===(value==='independent');input.disabled=value==='independent'&&!available;
+         input.addEventListener('change',()=>{if(input.checked){setIndependentChoice(id,value==='independent');bonusPanels.get(id)?.querySelector('input[value="'+value+'"]')?.focus();}});
+         const span=document.createElement('span');span.textContent=labelText;label.append(input,span);fieldset.append(label);
+       }
+       p.append(fieldset);
+       if(chosen&&!available)add('p','先前選擇的獨立官單目前不適用；請調整數量或改選合併官單後再送出。').setAttribute('role','alert');
+       if(available){
+         const fee=settings.estimatedDomesticFeeJpy;
+         const feeText=fee!==null&&fee!==undefined&&fee!==''&&Number.isFinite(Number(fee))?'（本團暫估 ¥'+Number(fee).toLocaleString('zh-TW')+'）':'（待確認）';
+         add('p','同團商品合為一筆獨立官單，日本境內運費由您負擔'+feeText+'，於二補依實際金額結算，不再分攤合併官單的日本境內運費。').className='meta';
+       }
+     }
+     if(panel)panel.replaceWith(p);else anchor.before(p);
+     bonusPanels.set(id,p);
+   }
+ }
+ function officialBonusPayload(){
+   if(!independentChoices.size)return {};
+   const groups=officialBonusGroups();
+   const selected=[];
+   for(const id of groups.keys()){
+     if(!independentChoices.has(id))continue;
+     const config=bonusCampaigns.get(id);
+     if(!officialBonusCanChoose(config?.settings,groups.get(id)))throw Error((config?.title||id)+'的獨立官單目前不適用，請先調整購物袋的採購方式。');
+     selected.push([id,'independent']);
+   }
+   return selected.length?{purchaseOptions:Object.fromEntries(selected)}:{};
+ }
 function plLowkeyCheckoutCopy(){
  const summary=document.getElementById("cartSummary")?.querySelector(".meta");
  const pledge=document.querySelector("#noAbandonConfirmed + span");
@@ -25,6 +144,7 @@ function plLowkeyCheckoutCopy(){
    const a=document.getElementById("checkout"),st=document.getElementById("plStarBonusCart");
    if(st&&plPG.get(star)===false)st.hidden=true;
    if(!a||typeof cart==="undefined"||typeof productById!=="function")return;
+   refreshOfficialBonus();
    plLowkeyCheckoutCopy();
    const vis=new Set(cart.map(x=>productById(x.productId)?.campaignCode).filter(x=>x!==star&&plPG.get(x)===true));
    for(const[id,p]of plPP)if(!vis.has(id)){p.remove();plPP.delete(id)}
@@ -40,8 +160,8 @@ function plLowkeyCheckoutCopy(){
  
  const go=(path,fragment)=>{location.assign(base+path+(fragment||''));return Promise.reject(Error('請在安全入口確認內容並驗證Email，尚未送出訂單。'));};
  window.plGithubRpc=async(name,args=[])=>{
-  if(name==='plGetShoppingGuide')return{ok:true,html:"<p class=\"guideRuleLead\">請依商品頁的團次規則及當次付款通知辦理。訂購／委託人須年滿 18 歲。</p><details class=\"guideDetail\" open><summary><span>01</span> 訂購申請與一般預購</summary><div><p>在購物袋核對商品、規格與數量，填寫申請資料並完成 Email 驗證。一般預購由 PL 確認可承接後提供一補通知，核對入帳後依團次安排採購。</p></div></details><details class=\"guideDetail\" open><summary><span>02</span> 限量搶購與候補</summary><div><p>標示先搶後收的團次，申請時不用付款。正式名額額滿後列入候補。以官方實際買到的品項及數量通知第一階段付款，未購得的品項不收商品款。</p></div></details><details class=\"guideDetail\" open><summary><span>03</span> 付款與核帳</summary><div><p>依當次通知提供的收款資料付款。目前可使用銀行匯款、台灣 Pay（合庫 TWQR）或中信無卡存款，依通知所列方式辦理。付款後請回網站回報，PL 核對實際入帳後更新狀態。</p></div></details><details class=\"guideDetail\" open><summary><span>04</span> 運費與二補</summary><div><p>一補為已確認的商品款。海外境內運費按同筆官方訂單實際購入件數分攤，國際運費按商品份數分攤，包材、實際稅費及台灣配送依當次規則結算。二補以實際費用為準。賣貨便 NT$38，交貨便 NT$60（到付），其他配送依通知。</p></div></details><details class=\"guideDetail\"><summary><span>05</span> 代下單、代付與轉運</summary><div><p>日本網站代下單同站同次結帳 NT$100。銀行振込、超商代付、代收轉運及韓國代付，請先提供通路、金額或期限等必要資料，待 PL 確認可承接與報價後再辦理。</p></div></details><details class=\"guideDetail\"><summary><span>06</span> 限購、特典與出貨</summary><div><p>商品庫存、限購、特典與官方出貨依實際結果。海外入庫、國際運送與台灣配送會依訂單進度更新。若遇缺貨、砍單或規格變動，PL 會聯絡確認後續。</p></div></details><details class=\"guideDetail\"><summary><span>07</span> 查單與申請撤回</summary><div><p>使用下單 Email 驗證後，可在網站查看帳款、期限、付款回報與出貨進度。付款通知前可聯絡 PL 申請撤回，後續依團次通知和實際採購進度處理。</p></div></details>"};
-  if(['plStoreBootstrap','plStoreLoadEnhancements'].includes(name)){const r=await fetch(base+'/api/operations/legacy-catalog',{cache:'no-store'});if(!r.ok)throw Error('目前無法核對商品，請稍後重試。');const d=await r.json();plPG.clear();for(const g of d.campaigns||[])if(typeof g.benefit_preferences_open==="boolean"){plPG.set(g.id,g.benefit_preferences_open);plPG.set(g.id+":title",g.title||g.name||"");}queueMicrotask(plRefresh);const initial=typeof INITIAL_STORE_DATA==='object'?INITIAL_STORE_DATA:{};let managedNews=[];try{const nr=await fetch(base+'/api/operations/japan-news',{cache:'no-store'});if(nr.ok){const nd=await nr.json();managedNews=Array.isArray(nd.items)?nd.items:[];}}catch{}const existing=Array.isArray(initial.news)?initial.news:[];const seen=new Set(managedNews.map(x=>String(x.sourceUrl||x.title||'')));const news=[...managedNews,...existing.filter(x=>!seen.has(String(x.sourceUrl||x.title||'')))];return{...d,news,siteSettings:{...(initial.siteSettings||{}),...d.siteSettings}};}
+  if(name==='plGetShoppingGuide')return{ok:true,html:"<p class=\"guideRuleLead\">請依商品頁的團次規則及當次付款通知辦理。訂購／委託人須年滿 18 歲。</p><details class=\"guideDetail\" open><summary><span>01</span> 訂購申請與一般預購</summary><div><p>在購物袋核對商品、規格與數量，填寫申請資料並完成 Email 驗證。一般預購由 PL 確認可承接後提供一補通知，核對入帳後依團次安排採購。</p></div></details><details class=\"guideDetail\" open><summary><span>02</span> 限量搶購與候補</summary><div><p>標示先搶後收的團次，申請時不用付款。正式名額額滿後列入候補。以官方實際買到的品項及數量通知第一階段付款，未購得的品項不收商品款。</p></div></details><details class=\"guideDetail\" open><summary><span>03</span> 付款與核帳</summary><div><p>依當次通知提供的收款資料付款。目前可使用銀行匯款、台灣 Pay（合庫 TWQR）或中信無卡存款，依通知所列方式辦理。付款後請回網站回報，PL 核對實際入帳後更新狀態。</p></div></details><details class=\"guideDetail\" open><summary><span>04</span> 運費與二補</summary><div><p>一補為已確認的商品款。合併官單的海外境內運費按同筆官方訂單實際購入件數分攤；若選擇獨立官單，該筆日本境內運費由申請人負擔，不另外分攤合併官單的境內運費。國際運費按商品份數分攤，包材、實際稅費及台灣配送依當次規則結算。二補以實際費用為準。賣貨便 NT$38，交貨便 NT$60（到付），其他配送依通知。</p></div></details><details class=\"guideDetail\"><summary><span>05</span> 代下單、代付與轉運</summary><div><p>日本網站代下單同站同次結帳 NT$100。銀行振込、超商代付、代收轉運及韓國代付，請先提供通路、金額或期限等必要資料，待 PL 確認可承接與報價後再辦理。</p></div></details><details class=\"guideDetail\"><summary><span>06</span> 限購、特典與出貨</summary><div><p>商品庫存、限購、特典與官方出貨依實際結果。海外入庫、國際運送與台灣配送會依訂單進度更新。若遇缺貨、砍單或規格變動，PL 會聯絡確認後續。</p></div></details><details class=\"guideDetail\"><summary><span>07</span> 查單與申請撤回</summary><div><p>使用下單 Email 驗證後，可在網站查看帳款、期限、付款回報與出貨進度。付款通知前可聯絡 PL 申請撤回，後續依團次通知和實際採購進度處理。</p></div></details>"};
+  if(['plStoreBootstrap','plStoreLoadEnhancements'].includes(name)){const r=await fetch(base+'/api/operations/legacy-catalog',{cache:'no-store'});if(!r.ok)throw Error('目前無法核對商品，請稍後重試。');const d=await r.json();plPG.clear();bonusCampaigns.clear();bonusProducts.clear();for(const g of d.campaigns||[])if(g.officialBonus?.enabled)bonusCampaigns.set(String(g.id),{title:g.title||g.name||"",settings:g.officialBonus});for(const p of d.products||[])bonusProducts.set(String(p.id),p);bonusCatalogLoaded=true;for(const g of d.campaigns||[])if(typeof g.benefit_preferences_open==="boolean"){plPG.set(g.id,g.benefit_preferences_open);plPG.set(g.id+":title",g.title||g.name||"");}queueMicrotask(plRefresh);const initial=typeof INITIAL_STORE_DATA==='object'?INITIAL_STORE_DATA:{};let managedNews=[];try{const nr=await fetch(base+'/api/operations/japan-news',{cache:'no-store'});if(nr.ok){const nd=await nr.json();managedNews=Array.isArray(nd.items)?nd.items:[];}}catch{}const existing=Array.isArray(initial.news)?initial.news:[];const seen=new Set(managedNews.map(x=>String(x.sourceUrl||x.title||'')));const news=[...managedNews,...existing.filter(x=>!seen.has(String(x.sourceUrl||x.title||'')))];return{...d,news,siteSettings:{...(initial.siteSettings||{}),...d.siteSettings}};}
   if(name==='plStoreSubmitOrder')throw Error('請在本頁購物袋填寫申請資料並送出。');
   if(['plStoreSubmitWish','plStoreSubmitDirectOrderInquiry'].includes(name)){const d=args[0]||{},k={direct_order:'ordering',cvs_payment:'payment',forwarding:'forwarding'};return go('/services','#request='+encodeURIComponent(JSON.stringify({kind:k[d.serviceType]||'proxy',product_url:d.urls||d.url||'',description:d.variant||'',quantity:d.quantity||1})));}
   if(/Lookup|Otp|PaymentReport/.test(name))return go('/account');
@@ -64,7 +184,7 @@ function plLowkeyCheckoutCopy(){
     const label=document.createElement('label');label.textContent='QA 專用授權密鑰（僅本次請碼）';qaSecret=document.createElement('input');qaSecret.type='password';qaSecret.autocomplete='off';qaSecret.minLength=32;qaSecret.setAttribute('aria-label','QA 專用授權密鑰');label.append(qaSecret);auth.prepend(label);
     el('customerEmail').value=qaBuyers[0];send.textContent='取得 QA 驗證碼';
    }
-   const note=document.createElement('p');note.textContent='填寫申請資料，在本頁完成 Email 驗證後直接送出；商品與排卡志願會一併保存。';checkout.prepend(note);
+   const note=document.createElement('p');note.textContent='填寫申請資料，在本頁完成 Email 驗證後直接送出；商品與選填的採購方式、排卡志願會一併保存。';checkout.prepend(note);
    const btn=el('submitOrderBtn');btn.textContent='驗證並送出訂購申請 →';
    const show=(text,kind='warn')=>{if(typeof msg==='function')msg('submitMsg',text,kind);};
    const request=async(path,body,bearer='',qaKey='')=>{if(qaKey&&(!qa||path!=='/api/auth/request-code'))throw Error('QA 請求不符合隔離條件');const same=base===location.origin;const r=await fetch(base+path,{method:body===undefined?'GET':'POST',credentials:same?'same-origin':'omit',...(qaKey?{redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'}:{}),headers:{...(body===undefined?{}:{'Content-Type':'application/json',...(same?{'X-PL3-Admin-Action':'1'}:{})}),...(bearer?{Authorization:'Bearer '+bearer}:{}),...(qaKey?{'X-PL3-QA-OTP-Secret':qaKey}:{})},body:body===undefined?undefined:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.ok===false){if(r.status===401&&bearer){token='';verifiedEmail='';}throw Error(d.error||d.message||'目前無法完成，請稍後重試。');}return d;};
@@ -84,25 +204,26 @@ function plLowkeyCheckoutCopy(){
      const groups=new Map();for(const line of cart){const p=typeof productById==='function'?productById(line.productId):null;if(!p?.campaignCode)throw Error('部分商品團次尚未核實，請重新整理後確認');if(!groups.has(p.campaignCode))groups.set(p.campaignCode,[]);groups.get(p.campaignCode).push({product_id:line.productId,quantity:line.quantity});}
      if(groups.has('PL-READY-TAIWAN')&&delivery==='黑貓宅急便－抵台後併入第二次付款')throw Error('台灣現貨沒有二補，請選賣貨便、交貨便或黑貓運費到付。');
      const prefs=new Map([...groups.keys()].map(id=>[id,id===star?preference:plDraft(id)]));
+     const purchaseOptions=officialBonusPayload();
      busy=true;btn.disabled=true;send.disabled=true;btn.textContent='正在驗證與送出…';show('');
      if(!token||verifiedEmail!==e){let restored=false;if(base===location.origin){try{const session=await request('/api/auth/session');restored=session.email?.toLowerCase()===e;}catch{}}
       if(!restored){if(requestedEmail!==e||!/^\d{6}$/.test(value('plInlineOtp')))throw Error('請先寄送並填寫這個 Email 的六位數驗證碼');const verified=await request('/api/auth/verify-code',{email:e,code:value('plInlineOtp')});token=verified.token;}verifiedEmail=e;
      }
      // A single authoritative request for all selected groups, including carts whose cached products looked ordinary.
-     const payload={name,groups:[...groups].map(([group_id,items])=>({group_id,items,...(prefs.get(group_id)?{benefit_preference:prefs.get(group_id)}:{})})),adult_confirmed:true,terms_confirmed:true,no_abandon_confirmed:true,contact,delivery_method:delivery};
+     const payload={name,...purchaseOptions,groups:[...groups].map(([group_id,items])=>({group_id,items,...(prefs.get(group_id)?{benefit_preference:prefs.get(group_id)}:{})})),adult_confirmed:true,terms_confirmed:true,no_abandon_confirmed:true,contact,delivery_method:delivery};
      const key=await attemptKey({email:e,...payload});
      const r=await request('/api/operations/checkout-batch-review',{key,...payload},token);
      const result=r.result,ids=result?.order_ids;
-     if(!['review_pending','submitted'].includes(result?.status)||!Array.isArray(ids)||ids.length!==groups.size||ids.some(id=>typeof id!=='string'||!id)
+     if((purchaseOptions.purchaseOptions&&result?.status!=='review_pending')||!['review_pending','submitted'].includes(result?.status)||!Array.isArray(ids)||ids.length!==groups.size||ids.some(id=>typeof id!=='string'||!id)
        ||(result.status==='submitted'&&(!Array.isArray(result.receipts)||result.receipts.length!==ids.length||result.receipts.some(receipt=>!ids.includes(receipt?.order_id)||!groups.has(receipt?.group_id)))))throw Error('未能確認整筆購物車已送出。請保留購物車並聯繫 PL，勿先付款。');
      completed.push(...ids);
      if(result.status==='submitted')receipts.push(...result.receipts);
-     cart=[];if(typeof saveCart==='function')saveCart();
+     cart=[];independentChoices.clear();saveIndependentChoices();if(typeof saveCart==='function')saveCart();
      try{const attempts=JSON.parse(sessionStorage.getItem('pl3-inline-attempts-v1')||'[]');sessionStorage.setItem('pl3-inline-attempts-v1',JSON.stringify(attempts.filter(x=>x.key!==key)));}catch{}
      if(result.status==='review_pending'){
       if(typeof renderCart==='function')renderCart();if(typeof renderProducts==='function')renderProducts();
       checkout.classList.remove('hidden');btn.hidden=true;el('plDirectPayment')?.remove();
-      show('整筆申請已送出，等待人工審核。申請編號：'+(result.application_id||ids.join('、'))+'。收到付款通知前請勿付款。','ok');
+      show('整筆申請已送出，等待人工審核。申請編號：'+(result.application_id||ids.join('、'))+'。'+(purchaseOptions.purchaseOptions?'獨立官單需求已登記，不保證取得特典。':'')+'收到付款通知前請勿付款。','ok');
       return;
      }
      if(typeof renderCart==='function')renderCart();if(typeof renderProducts==='function')renderProducts();
