@@ -603,6 +603,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 #shop .plModeTabs{margin:25px 0 7px;gap:8px}
 #shop .plModeTab{padding:10px 15px;border-radius:13px;font-size:13px;font-weight:700}
 #shop .plModeHint{font-size:12px;margin:0 0 19px;padding:0;color:#847269}
+#shop #plSplitEntry.hidden{display:none!important}
+@media(min-width:761px){#shop #plAdvancedFilters{display:none!important}}
 #shop .plAdvancedFilters{margin:0 0 24px;border:1px solid #e5d9d0;border-radius:15px;background:#fffaf6;overflow:hidden}
 #shop .plAdvancedFilters>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:53px;padding:12px 18px;font-size:13px;font-weight:750;color:#634d45}
 #shop .plAdvancedFilters>summary::-webkit-details-marker{display:none}
@@ -1320,7 +1322,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         <button class="plModeTab" data-mode="formal" type="button" role="tab" aria-selected="false" onclick="setStoreMode('formal')">正式商店</button>
       </div>
       <div id="plModeHint" class="plModeHint">點選來源可查看官方商品照片；代購可行性確認前不收款。</div>
-      <div id="plSplitEntry" class="plSplitEntry" aria-live="polite">
+      <div id="plSplitEntry" class="plSplitEntry hidden" aria-live="polite">
         <div><strong>📦 拆團進度</strong><small id="plSplitEntryText">開放中的拆團，可以查看各角色剩餘名額。</small></div>
         <button type="button" onclick="plOpenSplitProgress()">查看拆團進度 →</button>
       </div>
@@ -2782,10 +2784,16 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       return false;
     }
   }
+  function plSplitHasAvailableSeat(group){
+    const campaign=campaigns.find(c=>String(c.code||'').trim().toUpperCase()===String(group?.code||'').trim().toUpperCase());
+    if(campaign&&campaign.orderDeadline&&new Date(campaign.orderDeadline).getTime()<=Date.now())return false;
+    return Array.isArray(group?.slots)&&group.slots.some(slot=>Array.isArray(slot?.cells)&&slot.cells.includes('available'));
+  }
   function plSplitRenderEntry(){
     const box=$('plSplitEntry');if(!box)return;
-    box.classList.remove('hidden');
-    $('plSplitEntryText').textContent=plSplitGroups.length?'目前有 '+plSplitGroups.length+' 團開放拆團，查看角色認領與剩餘名額。':'點擊更新拆團角色認領與剩餘名額。';
+    const groups=plSplitGroups.filter(plSplitHasAvailableSeat);
+    box.classList.toggle('hidden',groups.length===0);
+    $('plSplitEntryText').textContent=groups.length?'目前有 '+groups.length+' 團還有可認領名額。':'';
   }
   async function plSplitRefresh(){
     if(plSplitLoading)return;
@@ -2798,6 +2806,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       if(!plSplitGroups.some(g=>g.id===plSplitActiveGroupId))plSplitActiveGroupId=plSplitGroups[0]?.id||'';
       plSplitRenderEntry();plSplitRenderTable();
     }catch(err){
+      $('plSplitEntry')?.classList.add('hidden');
       if(!$('plSplitOverlay').classList.contains('hidden'))$('plSplitProgressBody').textContent='無法更新拆團進度，請稍後重試。';
       console.warn('PL split refresh:',err);
     }finally{plSplitLoading=false;}
@@ -2821,6 +2830,9 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       '<div style="margin-top:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="plSplitRefresh" type="button" onclick="plSplitRefresh()">↻ 重新整理</button><span class="meta">進度時間：'+(plSplitLastRefresh?esc(new Date(plSplitLastRefresh).toLocaleString('zh-TW')):'待更新')+'</span></div>';
   }
   function plOpenSplitProgress(){
+    const available=plSplitGroups.filter(plSplitHasAvailableSeat);
+    if(!available.length){plSplitRenderEntry();return;}
+    if(!available.some(g=>g.id===plSplitActiveGroupId))plSplitActiveGroupId=available[0].id;
     $('plSplitOverlay').classList.remove('hidden');document.body.style.overflow='hidden';
     if(!plSplitGroups.length)$('plSplitProgressBody').textContent='正在更新拆團進度…';
     else plSplitRenderTable();
@@ -2844,8 +2856,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         const nextProducts=plKimiShinuNormalizeProducts(plEnsureAikatsuCatalog(res.products));
         const newSignature=plStoreQuickSignature(nextProducts,nextCampaigns);
         if(oldSignature===newSignature){
-          if(nextCampaigns.some(plSplitIsOpen))plSplitRefresh();
-          else {plSplitGroups=[];plSplitRenderEntry();}
+          if(plSplitGroups.length||nextCampaigns.some(plSplitIsOpen))plSplitRefresh();
           return; // keep product screen and DOM unchanged
         }
         products=nextProducts;
@@ -2855,8 +2866,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         renderProducts();
         sanitizeCart();
         updateCartCount();
-        if(nextCampaigns.some(plSplitIsOpen))plSplitRefresh();
-        else {plSplitGroups=[];plSplitRenderEntry();}
+        if(plSplitGroups.length||nextCampaigns.some(plSplitIsOpen))plSplitRefresh();
       }
     }catch(e){
       // 背景資料失敗不影響首屏商品使用。
@@ -2922,7 +2932,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       updateCartCount();
 
 
-      // 商品先出現，再背景補上實際限購／團次資訊。
+      // 商品先出現，拆團入口只在公開名額核對後顯示。
+      plSplitRefresh();
       plRefreshWhenVisible()
     }catch(e){
       const text=(e&&e.message)?e.message:String(e||'未知錯誤');
@@ -3975,6 +3986,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   plCatalogInitFinished=true;
   if(plHadEmbeddedCatalog){
     plCatalogBootStarted=true;plCatalogLoaded=true;
+    plSplitRefresh();
     plRefreshWhenVisible();
   }else{
     // Do not query the entire catalog while a visitor is just on the homepage.
