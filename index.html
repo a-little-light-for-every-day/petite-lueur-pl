@@ -3456,10 +3456,10 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     const pid=cssSafe(p.id);
     return `<div class="detailImageWrap">
       <div class="detailGalleryMain">
-        <img id="dg_main_${pid}" src="${esc(imgs[0])}" alt="${esc(p.title)}｜Petite Lueur PL ${esc(p.kind||'日本代購')}">
+        <img id="dg_main_${pid}" src="${esc(imgs[0])}" alt="${esc(p.title)}｜Petite Lueur PL ${esc(plIsMmmmR2(p)?'韓國代購':p.kind||'日本代購')}">
         ${imgs.length>1?`<div id="dg_count_${pid}" class="detailGalleryCount">1 / ${imgs.length}</div>`:''}
       </div>
-      ${imgs.length>1?`<div class="detailThumbs">${imgs.map((url,i)=>`<button type="button" class="detailThumb ${i===0?'active':''}" onclick="setDetailGalleryImage('${esc(p.id)}',${i},this)"><img src="${esc(url)}" alt="${esc(p.title)}｜${esc(p.kind||'日本代購')}｜圖片 ${i+1}"></button>`).join('')}</div>`:''}
+      ${imgs.length>1?`<div class="detailThumbs">${imgs.map((url,i)=>`<button type="button" class="detailThumb ${i===0?'active':''}" onclick="setDetailGalleryImage('${esc(p.id)}',${i},this)"><img src="${esc(url)}" alt="${esc(p.title)}｜${esc(plIsMmmmR2(p)?'韓國代購':p.kind||'日本代購')}｜圖片 ${i+1}"></button>`).join('')}</div>`:''}
     </div>`
   }
   function setDetailGalleryImage(id,index,btn){
