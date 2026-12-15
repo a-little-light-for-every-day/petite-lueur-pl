@@ -1233,49 +1233,55 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 #shop .plRichCardMeta{color:#6b4f44;font-size:.84rem;margin:.25rem 0;overflow-wrap:anywhere}
 .plRichFacets select{width:100%;min-width:0;min-height:44px;font-size:16px}
 </style>
-<style id="plMobileStorefrontCompact">
-/* Mobile-first storefront: retain one copy of every control. */
-#shop .plRichFacets:not([hidden]){grid-template-columns:minmax(130px,1fr) minmax(0,4fr);align-items:end;gap:10px}
-#shop .plRichAdvanced{min-width:0;margin:0;padding:0;border:0}
-#shop .plRichAdvanced>summary{display:none}
-#shop .plRichAdvancedFields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-#shop .plRichAdvancedFields label>span,#shop .plRichPrimary>span{font-size:12px;font-weight:700;color:#634d45}
+<style id="plMobileStorefrontFlow">
+/* Public views use the existing sections: home and storefront never stack. */
+html[data-pl-page="home"] #shop,
+html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guide,#lookup){display:none!important}
+.legacyBrandAccount{margin-left:6px;font-size:.88em;letter-spacing:0;white-space:nowrap;color:#715a51}
+#shop .plRichFacets:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:end;gap:7px 8px;margin:7px 0 4px}
+#shop .plRichFacets[hidden],#shop .plRichAdvancedFields[hidden],#shop.plInquiryActive #plRichFacets,#shop.plNewsActive #plRichFacets,#shop.plNewsActive #plRichToolbar{display:none!important}
+#shop .plRichPrimary{grid-column:1;min-width:0}
+#shop .plRichAdvancedButton{grid-column:2;align-self:end;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;margin:0;padding:0 9px;border:1px solid #d9c9bf;border-radius:8px;background:#f7eee8;color:#674740;line-height:1.2;font-family:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+#shop .plRichAdvancedButton[aria-expanded="true"] .plRichArrow{transform:rotate(180deg)}
+#shop .plRichAdvancedCount{display:inline-grid;min-width:18px;height:18px;padding:0 3px;place-items:center;background:#e9dbd1;color:#664c42;border-radius:999px}
+#shop .plRichAdvancedFields{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 8px;margin:0;padding:2px 0 5px}
+#shop .plRichFacets label>span{font-size:12px;font-weight:700;color:#634d45;line-height:1.25}
+#shop .plRichFacets select{appearance:auto;width:100%;min-width:0;max-width:100%;height:44px;padding:0 6px;font-size:16px}
 #shop .plRichResults{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #shop .plRichToolbar:not([hidden]){align-items:center;margin:0}
-#shop.plInquiryActive #plRichFacets,#shop.plNewsActive #plRichFacets,#shop.plNewsActive #plRichToolbar{display:none!important}
-.legacyBrandAccount{margin-left:8px;font-size:.8em;letter-spacing:0;white-space:nowrap;color:#715a51}
+#shop .plFormalCardMedia{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:4/3;min-width:0;flex:none;margin:0;overflow:hidden;background:#f1e8df;border-radius:7px}
+#shop .plFormalCardMedia img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain}
+#shop .plFormalPlaceholder{display:grid;place-items:center;gap:5px;color:#715c51;text-align:center;font-size:11px;line-height:1.25}
+#shop .plFormalPlaceholder[hidden],#shop .plFormalCardMedia img[hidden]{display:none!important}
+#shop .plFormalPlaceholder svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.4}
+#shop .plRichCardTopPrice{display:block;font-size:1.12rem;line-height:1.25;color:#744238;font-variant-numeric:tabular-nums}
+#shop #productGrid.plCatalogListView .plFormalCard{grid-template-columns:clamp(68px,20vw,112px) minmax(0,1fr);align-items:start}
+#shop #productGrid.plCatalogListView .plFormalCardMedia{grid-row:1;grid-column:1}
+#shop #productGrid.plCatalogListView .plFormalCardInfo{grid-row:1;grid-column:2}
 @media(max-width:760px){
  .legacyHeader{padding-top:env(safe-area-inset-top,0px)}
- .legacyTopbar{padding:4px 12px;min-height:52px}
+ .legacyTopbar{padding:4px 12px;min-height:51px}
  .legacyBrand{gap:7px}
  .legacyMarkImage img{width:37px;height:auto;max-height:37px;object-fit:contain}
  .legacyBrandText b{font-size:16px;line-height:1.15;letter-spacing:.01em}
- .legacyBrandText small{font-size:9.5px;letter-spacing:0;line-height:1.3;margin-top:2px;white-space:normal}
- .legacyBrandAccount{margin-left:4px;font-size:inherit}
- #shop.legacyShop{padding:11px 12px 42px;scroll-margin-top:calc(58px + env(safe-area-inset-top,0px))}
- #shop .legacyShopHead{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
- #shop .legacyShopHead h2{font-size:20px!important;line-height:1.2;margin:0}
- #shop #plShopEyebrow,#shop:not(.plInquiryActive) #plShopPageDescription,#shop:not(.plInquiryActive) #plModeHint{display:none}
- #shop .legacySearch{min-height:44px;padding:4px 10px;gap:6px;border-radius:8px}
+ .legacyBrandText small{font-size:10px;letter-spacing:0;line-height:1.22;margin-top:2px;white-space:normal}
+ .legacyBrandAccount{margin-left:3px;font-size:inherit}
+ #shop.legacyShop{padding:8px 10px 35px;scroll-margin-top:calc(55px + env(safe-area-inset-top,0px))}
+ #shop .legacyShopHead{display:block}
+ #shop:not(.plInquiryActive):not(.plNewsActive) .legacyShopHead>div:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ #shop .legacyShopHead h2{font-size:20px!important;line-height:1.2;margin:0 0 4px}
+ #shop #plShopEyebrow,#shop:not(.plInquiryActive) #plModeHint{display:none}
+ #shop .legacySearch{min-height:44px;padding:4px 9px;gap:5px;border-radius:8px}
  #shop .legacySearch input{font-size:16px;min-width:0}
- #shop .plModeTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:5px 0 7px;border-bottom:1px solid #dfd1c6}
- #shop .plModeTab{min-height:44px;width:100%;margin:0;padding:5px 2px;font-size:12px;white-space:nowrap;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#68544c;box-shadow:none}
+ #shop .plModeTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:3px 0 5px;border-bottom:1px solid #dfd1c6}
+ #shop .plModeTab{min-height:44px;width:100%;margin:0;padding:4px 1px;font-size:12px;white-space:nowrap;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#68544c;box-shadow:none}
  #shop .plModeTab[aria-selected=true]{border-bottom-color:#8b625c;background:#f5ebe4;color:#674740}
- #shop .plRichFacets:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 113px;align-items:start;gap:0 8px;position:relative;margin:5px 0 3px}
- #shop .plRichPrimary{grid-column:1;grid-row:1;align-self:start}
- #shop .plRichPrimary>span{display:block;line-height:16px}
- #shop .plRichAdvanced{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding-top:18px;pointer-events:none}
- #shop .plRichAdvanced>summary{display:flex;grid-column:2;grid-row:1;align-items:center;gap:5px;min-height:44px;padding:0 9px;list-style:none;border:1px solid #d9c9bf;border-radius:8px;background:#f7eee8;color:#674740;font-size:12px;font-weight:700;cursor:pointer;pointer-events:auto}
- #shop .plRichAdvanced>summary::-webkit-details-marker{display:none}
- #shop .plRichAdvanced[open]>summary .plRichArrow{transform:rotate(180deg)}
- #shop .plRichAdvanced[open] .plRichAdvancedFields{display:grid;grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;padding:6px 0 2px;pointer-events:auto}
- #shop .plRichAdvanced:not([open]) .plRichAdvancedFields{display:none}
- #shop .plRichAdvancedCount{display:inline-grid;min-width:18px;height:18px;padding:0 3px;place-items:center;background:#e9dbd1;color:#664c42;border-radius:999px}
- #shop .plRichFacets select,#shop .plRichToolbar select{min-height:44px;height:44px;border-radius:8px;padding:0 6px;font-size:16px}
- #shop .plRichResults{margin:0;min-height:48px;padding:0;gap:4px}
- #shop .plRichResults #resultCount{font-size:11px;flex:1 1 auto;min-width:0;line-height:1.2}
+ #shop .plRichAdvancedFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shop .plRichFacets select,#shop .plRichToolbar select{min-height:44px;height:44px;border-radius:8px;padding:0 5px;font-size:16px}
+ #shop .plRichResults{margin:0;min-height:46px;padding:0;gap:4px}
+ #shop .plRichResults #resultCount{font-size:11px;flex:1 1 auto;min-width:53px;line-height:1.25}
  #shop .plRichToolbar:not([hidden]){display:flex;flex:0 0 auto;gap:4px;min-width:0;flex-wrap:nowrap}
- #shop .plRichToolbar select{max-width:100px;min-width:0;width:100px;background:#fcf8f4}
+ #shop .plRichToolbar select{width:85px;min-width:0;background:#fcf8f4;font-size:13px}
  #shop .plRichToolbar .plRichSortLabel>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  #shop .plCatalogViewPicker{padding:0;gap:0;border-radius:7px;flex:none}
  #shop .plCatalogViewPicker button{min-height:44px;min-width:34px;padding:3px 4px;font-size:11px;border-radius:6px}
@@ -1284,8 +1290,9 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
  #shop #productGrid .plCatalogDetail{padding:0!important;border:0;background:transparent;box-shadow:none}
  #shop #productGrid.plCatalogGridView .plFormalCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
  #shop #productGrid.plCatalogGridView .plFormalCard{padding:6px;gap:5px;border-radius:10px}
- #shop #productGrid.plCatalogGridView .plFormalCard>img{max-height:152px}
- #shop #productGrid.plCatalogGridView .plFormalCardInfo{padding:3px 2px}
+ #shop #productGrid.plCatalogGridView .plFormalCardInfo{padding:1px 2px;display:flex;flex-direction:column;gap:3px}
+ #shop #productGrid.plCatalogGridView .plFormalCardInfo h4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:13px;line-height:1.35;min-height:2.7em;margin:0}
+ #shop #productGrid.plCatalogGridView .plRichCardMeta{font-size:11px;line-height:1.4;margin:0}
  #shop #plSplitEntry:not(.hidden){margin:12px 0;padding:7px 10px;border-radius:8px;gap:6px;flex-wrap:nowrap;align-items:center}
  #shop #plSplitEntry button{width:auto;white-space:nowrap;min-height:44px;padding:2px 8px}
  .legacyHero .legacyHeroButtons a{min-height:44px}
@@ -1298,19 +1305,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
  nav.plFourDock [aria-current="location"]{border-top-color:#8b625c!important}
  #plDockCartCount{top:1px;left:auto;right:3px}
 }
-@media(max-width:365px){
- #shop .plRichToolbar select{width:86px}
- #shop .plRichResults #resultCount{font-size:10px}
- nav.plFourDock img{width:12px;height:12px}
-}
-#shop .plRichCardTopPrice{display:block;font-size:1.12rem;line-height:1.25;color:#744238;font-variant-numeric:tabular-nums}
-@media(max-width:760px){
- #shop #productGrid.plCatalogGridView .plFormalCardInfo{display:flex;flex-direction:column}
- #shop #productGrid.plCatalogGridView .plFormalCardInfo h4{font-size:13px;line-height:1.45;margin:3px 0}
- #shop #productGrid.plCatalogGridView .plRichCardTopPrice{order:-1;margin-bottom:2px}
- #shop #productGrid.plCatalogGridView .plRichCardMeta{font-size:11px;line-height:1.5}
-}
 </style>
+<script>document.documentElement.dataset.plPage=/^#(?:shop|wish|cart)(?:$|=)/.test(location.hash)?'shop':'home';</script>
 </head>
 <body>
 <header class="legacyHeader">
@@ -1523,15 +1519,13 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div id="plModeHint" class="plModeHint">點選來源可查看官方商品照片；代購可行性確認前不收款。</div>
       <div id="plRichFacets" class="plRichFacets" aria-label="商品篩選">
         <label class="plRichPrimary" for="plRichWork"><span id="plRichWorkLabel">作品／IP</span><select aria-labelledby="plRichWorkLabel" id="plRichWork" onchange="plRichChanged('work',this.value)"></select></label>
-        <details class="plRichAdvanced" id="plRichAdvanced">
-          <summary>進階篩選 <span class="plRichAdvancedCount" id="plRichAdvancedCount" aria-live="polite" aria-label="已套用 0 個進階條件">0</span><span class="plRichArrow" aria-hidden="true">⌄</span></summary>
-          <div class="plRichAdvancedFields">
+        <button class="plRichAdvancedButton" id="plRichAdvanced" type="button" aria-expanded="false" aria-controls="plRichAdvancedFields" onclick="plSetAdvanced(this.getAttribute('aria-expanded')!=='true')">進階篩選 <span class="plRichAdvancedCount" id="plRichAdvancedCount" aria-live="polite" aria-label="已套用 0 個進階條件">0</span><span class="plRichArrow" aria-hidden="true">⌄</span></button>
+        <div class="plRichAdvancedFields" id="plRichAdvancedFields" hidden>
         <label for="plRichGroupType"><span id="plRichGroupTypeLabel">團次類型</span><select aria-labelledby="plRichGroupTypeLabel" id="plRichGroupType" onchange="plRichChanged('group',this.value)"></select></label>
         <label for="plRichStatus"><span id="plRichStatusLabel">收單狀態</span><select aria-labelledby="plRichStatusLabel" id="plRichStatus" onchange="plRichChanged('status',this.value)"></select></label>
         <label for="plRichCategory"><span id="plRichCategoryLabel">商品類別</span><select aria-labelledby="plRichCategoryLabel" id="plRichCategory" onchange="plRichChanged('category',this.value)"></select></label>
         <label for="plRichExact"><span>指定團次</span><select id="plRichExact" aria-label="指定團次" onchange="plSelectCatalogGroup(Number(this.value))"></select></label>
-          </div>
-        </details>
+        </div>
       </div>
 
       <div id="wish" class="wishInlineWrap" aria-label="日本商品代購詢價表單">
@@ -2092,7 +2086,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
   function plKimiShinuNormalizeProducts(items){return Array.isArray(items)?items.map(row=>plYonaNormalizeProduct(plKimiShinuNormalizeProduct(row))):[];}
   function plKimiShinuNormalizeCampaigns(items){return Array.isArray(items)?items.map(plKimiShinuNormalizeProduct):[];}
-  let activeMode='all';let products=[];let campaigns=[];let newsItems=plKimiShinuNormalizeProducts(INITIAL_STORE_DATA.news||[]);let lookupToken='';let lookupOtpTimer=null;let activeKind='全部';let activeCampaign='全部';let activeType='全部';let viewMode=(()=>{try{const stored=localStorage.getItem('pl-catalog-layout-v1');if(stored==='grid'||stored==='list')return stored;}catch{}return 'grid';})();let orderMaxTwd=22000;let siteSettings={};let cart=loadCart();
+  let activeMode='all';let products=[];let campaigns=[];let newsItems=plKimiShinuNormalizeProducts(INITIAL_STORE_DATA.news||[]);let lookupToken='';let lookupOtpTimer=null;let activeKind='全部';let activeCampaign='全部';let activeType='全部';let viewMode=(()=>{try{const stored=!matchMedia('(max-width:760px)').matches&&localStorage.getItem('pl-catalog-layout-v1');if(stored==='grid'||stored==='list')return stored;}catch{}return 'grid';})();let orderMaxTwd=22000;let siteSettings={};let cart=loadCart();
   let plSplitGroups=[];let plSplitLastRefresh='';let plSplitLoading=false;let plSplitActiveGroupId='';
   let plCatalogInitFinished=false, plCatalogBootStarted=false, plCatalogLoaded=false;
   let plCatalogVerified=!window.PL_STATIC_HOSTED; // Static preview is never orderable until live confirmation.
@@ -2153,7 +2147,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     if($('plShopPageDescription'))$('plShopPageDescription').textContent=heading[2];
     const hints={all:'請先查看商品資訊；詢價及訂購申請是不同的流程。',news:'',inquiry:'先送出詢價，PL 確認後才會提供正式報價；無需先付款。',formal:'正式商店僅提供已確認可申請的商品；成立與付款仍以後續通知為準。'};
     if($('plModeHint'))$('plModeHint').textContent=hints[activeMode];
-    if($('plRichAdvanced'))$('plRichAdvanced').open=matchMedia('(min-width:761px)').matches;
+    plSetAdvanced(matchMedia('(min-width:761px)').matches);
     if(inquiry){ if($('loadMsg'))$('loadMsg').classList.add('hidden');return; }
     if(plCatalogInitFinished && !plCatalogBootStarted && (activeMode==='formal'||activeMode==='all')) plStartCatalogLoad();
     if(activeMode==='formal' && plCatalogInitFinished && plCatalogLoaded) plScheduleBackgroundRefresh(350);
@@ -2624,6 +2618,10 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
    if(productStatuses(p).some(x=>x==='現貨'||x==='少量現貨'))return '現貨';
    return '收單中';
   }
+  function plSetAdvanced(expanded){
+   const button=$('plRichAdvanced'),fields=$('plRichAdvancedFields');
+   if(button&&fields){button.setAttribute('aria-expanded',String(expanded));fields.hidden=!expanded;}
+  }
   function plRichRefreshFilters(){
    const f=$('plRichFacets');if(!f)return;
    f.hidden=activeMode!=='formal'&&activeMode!=='all';
@@ -2843,29 +2841,46 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 
 
 
+  function plRoutePage(hash){
+    document.documentElement.dataset.plPage=/^#(?:shop|wish|cart)(?:$|=)/.test(hash)?'shop':'home';
+  }
   function scrollToAnchorWithOffset(hash,updateHash=true){
     if(!hash||hash==='#')return;
     const id=String(hash).replace(/^#/,'');
-    const target=id==='top' ? (document.querySelector('main#top .legacyHero')||document.getElementById('top')) : document.getElementById(id);
+    const target=document.getElementById(id);
     if(!target)return;
-    const header=document.querySelector('.legacyHeader');
-    const offset=(header?header.offsetHeight:0)+(matchMedia('(max-width:760px)').matches?4:18);
-    const top=Math.max(0,window.pageYOffset+target.getBoundingClientRect().top-offset);
-    window.scrollTo({top,behavior:'smooth'});
-    if(updateHash&&history.replaceState)history.replaceState(null,'',hash);
+    plRoutePage(hash);
+    if(updateHash&&history.pushState&&location.hash!==hash)history.pushState(null,'',hash);
+    if(hash==='#shop'||hash==='#top')window.scrollTo({top:0,behavior:'instant'});
+    else {
+      const header=document.querySelector('.legacyHeader');
+      const offset=(header?header.offsetHeight:0)+(matchMedia('(max-width:760px)').matches?4:18);
+      const top=Math.max(0,window.pageYOffset+target.getBoundingClientRect().top-offset);
+      window.scrollTo({top,behavior:'smooth'});
+    }
+    window.dispatchEvent(new Event('plDockRoute'));
   }
   function bindAnchorOffset(){
-    document.querySelectorAll('a[href^="#"]').forEach(a=>{
+    document.addEventListener('click',ev=>{
+      const a=ev.target.closest?.('a[href^="#"]');
+      if(!a||ev.defaultPrevented||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey||a.dataset.plDock==='shop')return;
       const href=a.getAttribute('href');
-      if(!href||href==='#'||a.dataset.plDock==='shop')return;
-      a.addEventListener('click',function(ev){
-        const id=href.slice(1);
-        const target=id==='top' ? (document.querySelector('main#top .legacyHero')||document.getElementById('top')) : document.getElementById(id);
-        if(!target)return;
-        ev.preventDefault();
-        scrollToAnchorWithOffset(href,true);
-      });
+      if(href==='#'||!document.getElementById(href.slice(1)))return;
+      ev.preventDefault();
+      if(href==='#shop'&&activeMode!=='formal')plOpenFormalStore();
+      if(href==='#wish'&&activeMode!=='inquiry')setStoreMode('inquiry');
+      scrollToAnchorWithOffset(href,true);
     });
+    function restoreRoute(){
+      const hash=location.hash;
+      plRoutePage(hash);
+      if(hash==='#shop'&&activeMode!=='formal')plOpenFormalStore();
+      if(hash==='#wish'&&activeMode!=='inquiry')setStoreMode('inquiry');
+      if(hash)scrollToAnchorWithOffset(hash,false);
+      else window.dispatchEvent(new Event('plDockRoute'));
+    }
+    window.addEventListener('hashchange',restoreRoute);
+    window.addEventListener('popstate',restoreRoute);
     if(location.hash)setTimeout(()=>scrollToAnchorWithOffset(location.hash,false),80);
   }
 
@@ -3312,10 +3327,8 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     if(event&&(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey))return;
     event?.preventDefault();
     if(activeMode!=='formal')plOpenFormalStore();
-    if(location.hash!=='#shop'&&history.replaceState)history.replaceState(null,'','#shop');
-    window.dispatchEvent(new Event('plDockRoute'));
     plDockGroupJump=false;
-    scrollToAnchorWithOffset('#shop',false);
+    scrollToAnchorWithOffset('#shop',true);
   }
 
   function plOpenFormalStore(){
@@ -3373,7 +3386,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         const main=row.querySelector('.plSplitItemTitle');if(main)main.hidden=true;
 
         const price=row.querySelector('.plSplitItemExtra strong');
-        if(price){price.classList.add('plRichCardTopPrice');info.appendChild(price);}
+        if(price){price.classList.add('plRichCardTopPrice');title.after(price);}
         info.appendChild(row);
         const details=document.createElement('details');
         const summary=document.createElement('summary');summary.textContent='商品詳細內容與運費說明';
@@ -3382,7 +3395,17 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
         const freight=item.readyLocation==='taiwan_stock'?'台灣配送另計，無國際運費二補。':item.shippingPending?(item.manualReviewRequired?'國際運費待實算；人工審核前請勿匯款。':'國際運費於二補實算。'):(shares>0?'國際運費分攤：'+shares+' 份；二補金額依後續通知。':'後續運費及實際分攤依二補通知。');
         content.textContent=[plPublicVariantLabel(item),item.description||item.note,freight].filter(Boolean).join(' ');
         details.append(summary,content);info.appendChild(details);wrap.replaceChildren();
-        if(image){const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=item.title||group.base;img.src=image;wrap.appendChild(img);}
+        const media=document.createElement('div');media.className='plFormalCardMedia';
+        const placeholder=document.createElement('span');placeholder.className='plFormalPlaceholder';
+        placeholder.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m4 17 5-5 4 4 2-2 5 5"/><circle cx="15" cy="9" r="1.5"/></svg>暫無商品圖片';
+        placeholder.hidden=Boolean(image);
+        media.appendChild(placeholder);
+        if(image){
+          const img=document.createElement('img');img.loading=host.children.length<2?'eager':'lazy';img.decoding='async';
+          img.alt=item.title||group.base;img.addEventListener('error',()=>{img.hidden=true;placeholder.hidden=false;},{once:true});
+          img.src=image;media.appendChild(img);
+        }
+        wrap.appendChild(media);
         wrap.appendChild(info);
       };
       draw(group.items[0]);host.appendChild(wrap);
@@ -4235,11 +4258,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
   }
 
 
+  bindAnchorOffset();
   updateCartCount();
   setStoreMode('all');
   // Deep links from older versions should still open a visible inquiry form.
   if(location.hash==='#wish')setStoreMode('inquiry');
-  document.querySelectorAll('a[href="#wish"]').forEach(a=>a.addEventListener('click',()=>setStoreMode('inquiry')));
+  else if(location.hash==='#shop')plOpenFormalStore();
 
 
   // 先確認 HTML 內嵌資料本身是否存在；這行會比任何後端 RPC 更早反映問題。
