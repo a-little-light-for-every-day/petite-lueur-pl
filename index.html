@@ -1225,10 +1225,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 .plRichToolbar label{display:grid;gap:.12rem;min-width:0;max-width:100%}
 .plRichToolbar select{min-width:0;max-width:min(15rem,68vw);min-height:44px;font-size:16px}
 .plRichToolbar #plRichClear{min-height:44px;margin:0}
-#shop #productGrid .plRichCatalogLayout{grid-template-columns:minmax(0,1fr)}
-#shop #productGrid .plRichCatalogLayout>.plCatalogDetail,#shop #productGrid .plRichCatalogLayout>.plCatalogOfficialPanel{grid-column:auto;grid-row:auto;min-width:0}
+/* Rich storefront has no campaign sidebar; override remaining legacy grid rules. */
+#shop #productGrid .plCatalogLayout.plRichCatalogLayout{grid-template-columns:minmax(0,1fr)!important}
+#shop #productGrid .plCatalogLayout.plRichCatalogLayout>.plCatalogDetail,
+#shop #productGrid .plCatalogLayout.plRichCatalogLayout>.plCatalogOfficialPanel{grid-column:1 / -1!important;grid-row:auto!important;min-width:0}
+#shop .plRichFacets select,#shop .plRichToolbar select{background:#fcf8f4;border:1px solid #d9c9bf;border-radius:10px;padding-inline:10px;color:#57443e}
 #shop .plRichCardMeta{color:#6b4f44;font-size:.84rem;margin:.25rem 0;overflow-wrap:anywhere}
-@media(min-width:961px){#shop #productGrid .plRichCatalogLayout:not(.plCatalogAllCampaigns){grid-template-columns:minmax(14rem,1fr) minmax(0,3fr)}}
 .plRichFacets select{width:100%;min-width:0;min-height:44px;font-size:16px}
 </style>
 </head>
