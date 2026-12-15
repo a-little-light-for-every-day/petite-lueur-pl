@@ -1217,6 +1217,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
 @media(min-width:761px){#shop #productGrid.plCatalogGridView .plFormalCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1041px){#shop #productGrid.plCatalogGridView .plCatalogAllCampaigns .plFormalCards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
+<style>
+.plRichFacets:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.6rem;margin:.6rem 0}
+.plRichFacets label{display:grid;gap:.2rem;min-width:0}
+.plRichFacets #plRichClear{display:inline-flex;min-height:44px;align-self:end;justify-content:center;align-items:center}
+.plRichFacets select{width:100%;min-width:0;min-height:44px;font-size:16px}
+</style>
 </head>
 <body>
 <header class="legacyHeader">
@@ -1430,6 +1436,12 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
       <div id="plSplitEntry" class="plSplitEntry hidden" aria-live="polite">
         <div><strong>📦 拆團進度</strong><small id="plSplitEntryText">開放中的拆團，可以查看各角色剩餘名額。</small></div>
         <button type="button" onclick="plOpenSplitProgress()">查看拆團進度 →</button>
+      </div>
+      <div id="plRichFacets" class="plRichFacets" aria-label="作品與收單狀態">
+        <label for="plRichWork">作品／IP<select id="plRichWork" onchange="plRichChanged('work',this.value)"><option value="">全部作品</option></select></label>
+        <label for="plRichStatus">收單狀態<select id="plRichStatus" onchange="plRichChanged('status',this.value)"><option value="">所有收單狀態</option></select></label>
+        <label for="plRichCategory">商品類別<select id="plRichCategory" onchange="plRichChanged('category',this.value)"><option value="">全部商品類別</option></select></label>
+        <button id="plRichClear" type="button" class="ghost" onclick="resetFilters()">清除篩選</button>
       </div>
       <details id="plAdvancedFilters" class="plAdvancedFilters">
         <summary><span>篩選團次與商品類別</span><span class="plAdvancedSummaryExtra">選擇團次、分類及顯示方式 <span class="plAdvancedChevron">⌄</span></span></summary>
@@ -2504,21 +2516,88 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     host.appendChild(grid);
   }
   function plIsNewsView(){return activeMode==='news'}
+  const plWorks=[
+   ['GIVEN 被贈與的未來',['GIVEN','被贈與的未來','ギヴン']],
+   ['螢火蟲的出嫁',['螢火蟲的出嫁','ホタルの嫁入り']],
+   ['現在的是哪一個多聞！？',['現在的是哪一個多聞','タモンくん今どっち','타몬 군 지금 어느 쪽']],
+   ['與妳相戀到生命盡頭',['與妳相戀到生命盡頭','きみが死ぬまで恋をしたい']],
+   ['渡良瀨明明就是渣男',['渡良瀨明明就是渣男','渡良瀬明明就是渣男','とことんクズな渡良瀬なのに']],
+   ['藥師少女的獨語',['藥師少女的獨語','薬屋のひとりごと']],
+   ['排球少年！！',['排球少年','ハイキュー','HAIKYUU']],
+   ['咒術迴戰',['咒術迴戰','呪術廻戦','JUJUTSU KAISEN']],
+   ['推し合ってるふたり',['推し合ってるふたり']],
+   ['戀愛吧，假面天使！',['戀愛吧，假面天使','恋せよまやかし天使ども']],
+   ['DEATH NOTE 死亡筆記本',['DEATH NOTE','死亡筆記本','デスノート']],
+   ['PLAVE',['PLAVE']],
+   ['偶像學園！',['偶像學園','偶像活動','アイカツ']],
+   ['為美好的世界獻上祝福！',['為美好的世界獻上祝福','この素晴らしい世界に祝福を']]
+  ];
+  let plRichWork='',plRichStatus='';
+  function plRichNorm(v){return String(v??'').normalize('NFKC').toLowerCase().replace(/[‘’]/g,"'").replace(/[‐‑–—]/g,'-').replace(/ +/g,' ').trim()}
+  const plRichExtraAliases={'螢火蟲的出嫁':['Firefly Wedding'],'現在的是哪一個多聞！？':["Tamon's B-Side"],'排球少年！！':['Haikyu']};
+  function plRichAliases(work,base=[]){return [...base,...(plRichExtraAliases[work]||[])]}
+  function plRichAlias(v,w){
+   if(!/^[a-z0-9]+(?: [a-z0-9]+)*$/.test(w))return v.includes(w);
+   return v.split(new RegExp('(^|[^a-z0-9])'+w+'(?=[^a-z0-9]|$)')).length>1;
+  }
+  function plRichProductWork(p){
+   if(Object.hasOwn(p,'work_title'))return plWorks.some(x=>x[0]===p.work_title)?p.work_title:'未分類';
+   const texts=[p.title,p.campaignName].map(plRichNorm);
+   const found=plWorks.filter(x=>plRichAliases(x[0],x[1]).some(a=>texts.some(t=>plRichAlias(t,plRichNorm(a)))));
+   return found.length===1?found[0][0]:'未分類';
+  }
+  function plRichSellable(p){
+   if(!p||p.published!==true||p.soldOut===true||storeMode(p)!=='formal'||deadlineExpired(p.preorderDeadline)||!plPublicCampaignOpen(p))return false;
+   const barred=['完售','售完','已售完','缺貨','無庫存','暫停接單','停止收單','已截止','已結單','已取消','取消','流團','草稿','sold out','sold_out','closed','cancelled','canceled','hidden','draft'];
+   return !productStatuses(p).some(x=>barred.includes(plRichNorm(x)));
+  }
+  function plRichGroupStatus(p){
+   const g=plCampaignForProduct(p);
+   const deadline=g?.deadline||g?.preorderDeadline||g?.orderCloseAt||g?.closeAt||g?.cutoff||p.preorderDeadline;
+   if(g?.status==='即將結單'||g?.state==='即將結單'||deadlineSoon(deadline))return '即將結單';
+   if(productStatuses(p).some(x=>x==='現貨'||x==='少量現貨'))return '現貨';
+   return '收單中';
+  }
+  function plRichRefreshFilters(){
+   const f=$('plRichFacets');if(!f)return;
+   f.hidden=activeMode!=='formal'&&activeMode!=='all';
+   if(f.hidden)return;
+   const pool=products.filter(plRichSellable);
+   const works=[...new Set(pool.map(plRichProductWork))].sort((a,b)=>a==='未分類'?1:b==='未分類'?-1:a.localeCompare(b,'zh-TW'));
+   const work=$('plRichWork'),status=$('plRichStatus');
+   if(!works.includes(plRichWork))plRichWork='';
+   const statuses=['收單中','即將結單','現貨'].filter(v=>pool.some(p=>plRichGroupStatus(p)===v));
+   if(!statuses.includes(plRichStatus))plRichStatus='';
+   function select(el,values,all,current){
+    el.replaceChildren(new Option(all,''),...values.map(v=>new Option(v,v)));
+    el.value=current;
+   }
+   select(work,works,'全部作品',plRichWork);select(status,statuses,'所有收單狀態',plRichStatus);
+   const itemKinds=[...new Set(plCatalogBaseProducts().map(inferProductType).filter(Boolean))];
+   select($('plRichCategory'),itemKinds,'全部商品類別',activeType==='全部'?'':activeType);
+  }
+  function plRichChanged(which,value){
+   if(which==='work')plRichWork=value;else if(which==='category')activeType=value||'全部';else plRichStatus=value;
+   renderBrowseFilters();renderProducts();
+  }
   function plCatalogBaseProducts(){
-    const q=String(($('searchInput')||{}).value||'').trim().toLowerCase();
+    const q=plRichNorm(($('searchInput')||{}).value);
     return storeSortProducts(products.filter(p=>{
       // R9 Hotfix: hide old product cards even before the 15-minute job patches Notion.
-      if (!p || p.published === false || deadlineExpired(p.preorderDeadline) || !plPublicCampaignOpen(p)) return false;
+      if (!plRichSellable(p)) return false;
       if(plYonaKnownProduct(p)){
         const states=productStatuses(p);
         if(p.published!==true || states.includes('暫停接單') || states.includes('完售'))return false;
       }
-      const text=String((p.title||'')+' '+(p.code||'')+' '+(p.campaignName||'')+' '+(p.productType||'')).toLowerCase();
+      const work=plRichProductWork(p), aliases=plRichAliases(work,plWorks.find(x=>x[0]===work)?.[1]);
+      const text=[p.title,p.code,p.campaignName,p.productType,work,...aliases].map(plRichNorm);
       const kindMatch=activeKind==='全部'||(activeKind==='現地代購'?isOnsite(p):(!isOnsite(p)&&p.kind===activeKind));
       return kindMatch
         &&(activeMode==='all'||(activeMode==='news'?false:storeMode(p)===activeMode))
         &&(activeCampaign==='全部'||campaignLabel(p)===activeCampaign)
-        &&(!q||text.includes(q));
+        &&(!plRichWork||work===plRichWork)
+        &&(!plRichStatus||plRichGroupStatus(p)===plRichStatus)
+        &&(!q||text.some(v=>v.includes(q))||q.split(' ').every(part=>text.some(v=>v.includes(part))));
     }));
   }
   function plCatalogBaseGroups(){
@@ -2531,8 +2610,9 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     return Array.from(grouped,([key,items])=>({key,items}));
   }
   function renderBrowseFilters(){
+    plRichRefreshFilters();
     if(activeMode==='inquiry'||activeMode==='news')return; // news and inquiry have no shop filters
-    const eligibleProducts=products.filter(p=>plPublicCampaignOpen(p)&&(activeMode==='news'?plIsApprovedNewsProduct(p):activeMode==='formal'?storeMode(p)==='formal':true));
+    const eligibleProducts=products.filter(p=>plRichSellable(p)&&(!plRichWork||plRichProductWork(p)===plRichWork)&&(!plRichStatus||plRichGroupStatus(p)===plRichStatus)&&(activeMode==='news'?plIsApprovedNewsProduct(p):activeMode==='formal'?storeMode(p)==='formal':true));
     const campaignValues=['全部',...Array.from(new Set(eligibleProducts.map(campaignLabel).filter(Boolean)))];
     if(activeCampaign!=='全部'&&!campaignValues.includes(activeCampaign))activeCampaign='全部';
     const groups=plCatalogBaseGroups();
@@ -2568,7 +2648,7 @@ font-size:12px;font-weight:900;box-shadow:0 10px 30px rgba(57,40,36,.22);text-de
     host?.querySelectorAll('[data-catalog-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.catalogView===viewMode)));
     // CSS layout change only. Do not rerender and remount embedded X iframe.
   }
-  function resetFilters(){activeCampaign='全部';activeType='全部';applyKind('全部',false);$('searchInput').value='';renderBrowseFilters();renderProducts()}
+  function resetFilters(){plRichWork=plRichStatus='';activeCampaign='全部';activeType='全部';applyKind('全部',false);$('searchInput').value='';renderBrowseFilters();renderProducts()}
   function parseVariantGroups(text){text=String(text||'').trim();if(!text)return[];return text.split(/[｜|]/).map(part=>{const m=part.trim().match(/^\s*([^：:]{1,24})\s*[：:]\s*(.+)$/);if(!m)return null;const values=m[2].split(/\s*(?:\/|／|,|，)\s*/).map(x=>x.trim()).filter(Boolean);return values.length?{name:m[1].trim(),values}:null}).filter(Boolean)}
   // PL｜規格資料型態：固定規格自動採用；真正可選的款式才顯示下拉選單。
   // 保持 parseVariantGroups 與 Code.gs 的驗證規則一致：單一選項仍回傳 selections。
