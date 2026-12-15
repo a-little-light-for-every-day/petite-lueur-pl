@@ -1307,6 +1307,31 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
 }
 </style>
 <script>document.documentElement.dataset.plPage=/^#(?:shop|wish|cart)(?:$|=)/.test(location.hash)?'shop':'home';</script>
+<style id="plCommerceTypography">
+/* Functional typography is separate from the original PL wordmark. */
+:root{--pl-commerce-type:system-ui,-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif}
+#shop,#productOverlay,#cartOverlay,.plFourDock{font-family:var(--pl-commerce-type);letter-spacing:normal}
+.legacyBrandText small,.legacyBrandAccount{font-family:var(--pl-commerce-type);letter-spacing:normal}
+.legacyBrandAccount{font-weight:650}
+#shop :is(h2,h3,h4,.cardTitle,.legacyEyebrow,.plSplitHeadline,.plModeEstimate,.plModeEstimate small),
+#productOverlay .detailTitle,#cartOverlay .drawerHead h2,
+#shop :is(button,input,select,textarea),#productOverlay :is(button,input,select,textarea),#cartOverlay :is(button,input,select,textarea),
+.plFourDock :is(a,button){font-family:var(--pl-commerce-type)}
+#shop .plFormalCardInfo h4{font-weight:650;letter-spacing:normal}
+#shop .plRichCardTopPrice,#shop .plCatalogRows .plSplitItemExtra strong,#cartOverlay .summary strong{font-weight:750;font-variant-numeric:lining-nums tabular-nums}
+#shop .plRichCardMeta,#shop .plSplitItemState,#shop .plRichResults #resultCount{color:#625149}
+#shop :is(.plModeTab,.plRichAdvancedButton,.plCatalogViewPicker button,#plRichClear){letter-spacing:normal}
+@media(max-width:760px){
+ #shop #productGrid.plCatalogGridView .plFormalCardInfo h4{font-size:14px;line-height:1.34;min-height:2.68em}
+ #shop #productGrid.plCatalogGridView .plRichCardTopPrice{font-size:19px;line-height:1.18}
+ #shop #productGrid.plCatalogGridView .plRichCardMeta{font-size:12px;line-height:1.4}
+ #shop .legacySearch input,#shop .plRichFacets select,#productOverlay select,#cartOverlay :is(input,select,textarea){font-size:16px}
+ #shop .plModeTab,#shop .plRichAdvancedButton{font-weight:650}
+ #shop .plFormalCardInfo .plSplitItemActions :is(a,button){font-size:12px}
+ #cartOverlay .drawerHead h2{font-size:25px;font-weight:650}
+ .legacyBrandAccount{font-size:11px}
+}
+</style>
 </head>
 <body>
 <header class="legacyHeader">
