@@ -2414,12 +2414,20 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       hint.textContent=selected?'這個款式的官方商品頁尚未核對，請勿以其他款式替代。':'請先選擇款式，再開啟對應的官方商品頁。';
     }
   }
-  // All Frieren bundle claims use official checkout; only clothing requires a size.
-  function plFrierenClaimUrl(p){
+  // This bundle reserves by product ID, not by a legacy character-slot table.
+  function plFrierenSku(p){
     if(p?.campaignCode!=='BIBISAMA-FRIEREN-ULT-SPLIT-261216')return '';
-    const id=String(p.id||'');
-    if(!/^catalog:BIBISAMA-FRIEREN-ULT-SPLIT-261216-(?:0[1-9]|1[0-4])$/.test(id))return '';
-    return 'https://a-little-light-for-every-day.petitelueur-pl.workers.dev/shop#cart='+encodeURIComponent(JSON.stringify([{product_id:id,quantity:1}]));
+    return /^catalog:BIBISAMA-FRIEREN-ULT-SPLIT-261216-(0[1-9]|1[0-4])$/.exec(String(p.id||''))?.[1]||'';
+  }
+  function plFrierenSized(p){const sku=plFrierenSku(p);return Boolean(sku)&&Number(sku)<=8;}
+  function plStartFrierenClaim(id){
+    const p=productById(id);
+    if(!plFrierenSku(p)||!isOrderable(p)||p.soldOut||serverRemaining(p,'')<1)throw Error('此款目前無法認領，請重新整理確認名額。');
+    if(currentInCart(id)){closeProductDetail();openCart();return;}
+    if(plFrierenSized(p)){if(!Array.isArray(p.frierenSizeOptions)||!p.frierenSizeOptions.length)throw Error('官方尺寸仍在核對，請重新整理後再試。');return openProductDetail(id);}
+    const v=plResolveVariant(p);
+    cart.push({key:id+'::'+v.variantLabel,productId:id,code:p.code,title:p.title,image:p.image,price:p.price,quantity:1,selections:v.selections,variantLabel:v.variantLabel,selectionPreorderLimit:1});
+    saveCart();closeProductDetail();openCart();
   }
   function plCampaignItemHtml(p,allowPreview=false){
     const mode=storeMode(p),source=plModeOriginalLink(p);
@@ -2429,7 +2437,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const id=String(p.id||'');
     const canOrder=Boolean(id)&&activeMode!=='news'&&mode==='formal'&&isOrderable(p)&&!p.soldOut;
     const manualReview=canOrder&&plNeedsCartReview(p);
-    const sizedClaim=canOrder?plFrierenClaimUrl(p):'';
+    const frierenClaim=canOrder&&plFrierenSku(p);
     const status=activeMode==='news'?'情報參考':manualReview?'運費待實算・人工審核申請':canOrder?(window.PL_STATIC_HOSTED&&!plCatalogVerified?'可先選規格':'可申請訂購'):mode==='news'?'情報參考':(window.PL_STATIC_HOSTED&&!plCatalogVerified?'即時核對中':'詢問確認');
     return `<div class="plSplitItem" role="listitem">
       <div class="plSplitItemMain">
@@ -2441,7 +2449,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       ${exactVariantSources?`<button type="button" data-pl-source="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plSource)">選款查看官方頁 ↗</button>`:(source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">商品頁 ↗</a>`:'')}
 
 
-      ${sizedClaim?`<a class="plCatalogOrderBtn" href="${esc(sizedClaim)}" onclick="event.stopPropagation()">${/-0[1-8]$/.test(id)?'選尺寸・申請認領':'申請認領'}</a>`:(canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:'')}
+      ${frierenClaim?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="quickAddFromCard(this.dataset.plOrder,event)">${plFrierenSized(p)?'選尺寸・申請認領':'申請認領'}</button>`:(canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:'')}
       ${manualReview?'<small class="meta">須人工審核 · 審核後付款</small>':''}
       ${activeMode==='news'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutNewsProduct(this.dataset.plAsk,event)">詢問可否代購 ♡</button>`:mode==='inquiry'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutProduct(this.dataset.plAsk,event)">詢問 ♡</button>`:''}
       </div></div>`;
@@ -2743,7 +2751,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   // 保持 parseVariantGroups 與 Code.gs 的驗證規則一致：單一選項仍回傳 selections。
   function plVariantConfig(p){
     const text=String(p&&p.variantText||'').trim();
-    const groups=parseVariantGroups(text);
+    const groups=plFrierenSized(p)&&Array.isArray(p.frierenSizeOptions)&&p.frierenSizeOptions.length?[{name:'尺寸',values:p.frierenSizeOptions}]:parseVariantGroups(text);
     const needsChoice=groups.some(g=>g.values.length>1);
     // 只在店家明確標成「客製／自由填寫」時才讓客人輸入；一般固定規格不能自由改寫。
     const manual=!groups.length&&/^(?:客製文字|客製內容|自訂文字|自由填寫|刻字內容|指定文字|填寫內容)(?:$|[\s（(／/])/.test(text);
@@ -2751,6 +2759,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   function plResolveVariant(p,readGroup,readManual){
     const config=plVariantConfig(p),selections={};
+    if(plFrierenSized(p)&&!p.frierenSizeOptions?.length)throw Error('官方尺寸尚未核對');
     if(config.groups.length){
       config.groups.forEach((g,i)=>{
         const value=g.values.length===1?g.values[0]:String(readGroup?readGroup(g,i):'').trim();
@@ -3041,7 +3050,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   // Split seats use each role/box's public claim state, not aggregate product stock.
   function plSplitCampaignForProduct(p){
-    if(!p||!p.campaignCode)return null;
+    if(!p||!p.campaignCode||plFrierenSku(p))return null;
     const code=String(p.campaignCode).trim().toUpperCase();
     const fromCampaign=campaigns.find(c=>c.splitEnabled===true&&String(c.code||'').trim().toUpperCase()===code);
     const fromPublic=plSplitGroups.find(g=>String(g.code||'').trim().toUpperCase()===code);
@@ -3596,8 +3605,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     if(event)event.stopPropagation();
     try{
       const p=productById(id);if(!p)return;
-      const sizedClaim=plFrierenClaimUrl(p);
-      if(sizedClaim&&isOrderable(p)&&!p.soldOut){location.assign(sizedClaim);return;}
+      if(plFrierenSku(p)){plStartFrierenClaim(id);return;}
 
       if(!isOrderable(p)||p.soldOut){openProductDetail(id);return}
       const config=plVariantConfig(p);
@@ -3680,8 +3688,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   async function openProductDetail(id){
     const modal=$('productOverlay').querySelector('.productModal');if(modal)modal.scrollTop=0;
     const p=productById(id);if(!p)return;
-    const sizedClaim=plFrierenClaimUrl(p);
-    if(sizedClaim&&isOrderable(p)&&!p.soldOut){location.assign(sizedClaim);return;}
+    if(plFrierenSized(p)&&(!Array.isArray(p.frierenSizeOptions)||!p.frierenSizeOptions.length)){alert('官方尺寸仍在核對，請重新整理後再試。');return;}
 
     if(storeMode(p)!=='formal'){plOpenInfoDetail(p);return}
     if(!(await plSplitConfirmCurrentForProduct(p)))return;
@@ -3690,7 +3697,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     // 多選一才出現下拉選單；固定款式 / 固定 BOX / 單一尺寸僅顯示確認文字。
     const choiceSelectors=config.groups.filter(g=>g.values.length>1).map(g=>{
       const i=config.groups.indexOf(g);
-      return `<div><label>${esc(g.name)}</label><select id="dm_v_${cssSafe(p.id)}_${i}"${exactVariantSources?` onchange="plSyncVariantOfficialLink('${esc(p.id)}')"`:''}><option value="">請選擇</option>${g.values.map(v=>{const label=variantLabelFor(p,g.name,v);const remain=variantRemaining(p,label);const split=plSplitRoleRemaining(p,label);return `<option value="${esc(v)}" ${remain===0?'disabled':''}>${esc(v)}${remain===0?(split!==null?'（已有申請／已認領）':'（額滿）'):(Number.isFinite(remain)?`（剩 ${remain}）`:'')}</option>`}).join('')}</select></div>`;
+      return `<div><label for="dm_v_${cssSafe(p.id)}_${i}">${esc(g.name)}</label><select id="dm_v_${cssSafe(p.id)}_${i}"${exactVariantSources?` onchange="plSyncVariantOfficialLink('${esc(p.id)}')"`:''}><option value="">請選擇</option>${g.values.map(v=>{const label=variantLabelFor(p,g.name,v);const remain=variantRemaining(p,label);const split=plSplitRoleRemaining(p,label);return `<option value="${esc(v)}" ${remain===0?'disabled':''}>${esc(v)}${remain===0?(split!==null?'（已有申請／已認領）':'（額滿）'):(Number.isFinite(remain)?`（剩 ${remain}）`:'')}</option>`}).join('')}</select></div>`;
     }).join('');
     const manualSelector=config.manual?`<div><label>客製規格</label><input id="dm_vf_${cssSafe(p.id)}" placeholder="${esc(config.text)}"></div>`:'';
     const selectors=plVariantInfoHtml(p)+choiceSelectors+manualSelector;
@@ -3726,7 +3733,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
         ${p.bonusText?`<div class="detailRow"><div class="detailLabel">特典／滿額禮</div><div class="detailValue">${esc(p.bonusText)}<small>依官方實際配發為準。</small></div></div>`:''}
       </div>
       ${note?`<div class="detailDesc">${esc(note)}</div>`:''}
-      <div class="detailNote">${mmmmR2?plMmmmR2Freight:isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
+      <div class="detailNote">${plFrierenSku(p)?'每款限認領 1 件。全套認領後由主購確認成團；現在不用匯款。國際運費依實際包裝於二補另計。':mmmmR2?plMmmmR2Freight:isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
       ${!exactVariantSources&&p.sourceUrl?`<a class="detailLink" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${/\/title\//.test(String(p.sourceUrl))?'查看官方作品商品總覽 ↗':'查看官方商品頁 ↗'}</a>`:''}
       <div class="detailPurchase">
         ${plNeedsCartReview(p)?'<p class="meta">運費待實算。整筆申請須人工審核，審核後付款。</p>':mmmmR2&&p.directPayment===true?'<p class="meta">送出訂購申請後即可在「訂單查詢」查看一補金額與匯款資料，不用等付款通知。匯款後請回原單回報。</p>':''}
@@ -3734,7 +3741,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
         ${exactVariantSources?`<div class="plExactSourceWrap"><span id="pl_exact_source_hint_${cssSafe(p.id)}" class="plExactSourceHint">請先選擇款式，再開啟對應的官方商品頁。</span><a id="pl_exact_source_${cssSafe(p.id)}" class="detailLink" target="_blank" rel="noopener noreferrer" style="display:none"></a></div>`:''}
         <div class="detailBuyRow">
           <div class="qty"><button type="button" onclick="detailQtyStep('${esc(p.id)}',-1)">−</button><input id="dm_q_${cssSafe(p.id)}" value="1" inputmode="numeric" onchange="normalizeDetailQty('${esc(p.id)}')"><button type="button" onclick="detailQtyStep('${esc(p.id)}',1)">＋</button></div>
-          <button class="primary" ${orderable?'':'disabled'} onclick="addDetailToCart('${esc(p.id)}')">${orderable?'加入購物車':(p.soldOut?'已額滿':(productStatuses(p).includes('可詢價')?'需先詢價':'目前不可下單'))}</button>
+          <button class="primary" ${orderable?'':'disabled'} onclick="addDetailToCart('${esc(p.id)}')">${orderable?(plFrierenSku(p)?'繼續認領':'加入購物車'):(p.soldOut?'已額滿':(productStatuses(p).includes('可詢價')?'需先詢價':'目前不可下單'))}</button>
         </div>
         ${orderable?'<p class="meta detailNextStep">加入後，在購物袋核對商品並送出申請。</p>':''}
       </div>`;
@@ -3753,13 +3760,12 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   function detailQtyStep(id,delta){const p=productById(id),el=detailQtyInput(id);if(!p||!el)return;let n=Math.max(1,Math.floor(Number(el.value||1))+delta);el.value=Math.min(n,maxFor(p))}
   function normalizeDetailQty(id){const p=productById(id),el=detailQtyInput(id);if(!p||!el)return;let n=Math.max(1,Math.floor(Number(el.value||1)));el.value=Math.min(n,maxFor(p))}
   async function addDetailToCart(id){
-    const sized=productById(id),sizedClaim=plFrierenClaimUrl(sized);
-    if(sizedClaim&&isOrderable(sized)&&!sized.soldOut){location.assign(sizedClaim);return;}
 
     try{
       const p=productById(id);if(!p||!isOrderable(p)||p.soldOut)throw new Error('此商品目前不可下單');
       if(!(await plSplitConfirmCurrentForProduct(p)))return;
-      const q=Math.max(1,Math.floor(Number(detailQtyInput(id).value||1)));
+      if(plFrierenSku(p)&&currentInCart(id)){closeProductDetail();openCart();return;}
+      const q=plFrierenSku(p)?1:Math.max(1,Math.floor(Number(detailQtyInput(id).value||1)));
       const v=getDetailSelections(p);const max=maxFor(p);
       const split=plSplitRoleRemaining(p,v.variantLabel);
       const already=split!==null?variantQtyInCart(id,v.variantLabel,-1):(perVariantLimit(p)?variantQtyInCart(id,v.variantLabel,-1):currentInCart(id));
@@ -3816,8 +3822,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   function cssEscape(v){return String(v).replace(/(["\\])/g,'\\$1')}
   async function addToCart(id){
-    const sized=productById(id),sizedClaim=plFrierenClaimUrl(sized);
-    if(sizedClaim&&isOrderable(sized)&&!sized.soldOut){location.assign(sizedClaim);return;}
+    if(plFrierenSku(productById(id))){try{plStartFrierenClaim(id);}catch(e){alert(e.message);}return;}
 
     try{const p=productById(id);if(!p||!isOrderable(p)||p.soldOut)throw new Error('此商品目前不可下單');if(!(await plSplitConfirmCurrentForProduct(p)))return;const q=Math.max(1,Math.floor(Number(qtyInput(id).value||1)));const v=getSelections(p);const max=maxFor(p);const split=plSplitRoleRemaining(p,v.variantLabel);const already=split!==null?variantQtyInCart(id,v.variantLabel,-1):(perVariantLimit(p)?variantQtyInCart(id,v.variantLabel,-1):currentInCart(id));const server=serverRemaining(p,v.variantLabel);const allowed=Math.min(max,server);if(split!==null&&currentInCart(id)+q>max)throw new Error('本團商品總認領數已達上限');if(already+q>allowed)throw new Error(allowed<=0?'此規格目前已額滿':('目前最多還可加入 '+Math.max(0,allowed-already)+' 件'));const key=String(p.id)+'::'+v.variantLabel;const found=cart.find(x=>x.key===key);if(found)found.quantity+=q;else cart.push({key,productId:p.id,code:p.code,title:p.title,image:p.image,price:p.price,quantity:q,selections:v.selections,variantLabel:v.variantLabel,selectionPreorderLimit:p.selectionPreorderLimit||''});saveCart();qtyInput(id).value=1;openCart()}
     catch(e){alert(e.message)}
@@ -3967,6 +3972,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     else if(hasSelection&&hasJapan)feeNote='此單同時含飾品選物與日本代購：飾品選物不計日本境內／國際運費；日本代購的日本境內運費依同筆官方訂單實際購入商品件數分攤（含 PL 自購），國際運費／稅費依份數分攤。';
     else feeNote='海外境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；國際運費與可能稅費依當團規則及實際帳單分攤；包材與台灣配送於二補通知。';
     if(window.plIndependentBonusNeedsReview?.()===true)feeNote='獨立官單的日本境內運費以實際金額於二補結算，不併入合單分攤。其他商品及國際運費、台灣配送依各團原有方式。';
+    if(cart.every(line=>plFrierenSku(productById(line.productId))))feeNote='全套認領後由主購確認成團，目前不用匯款。國際運費於二補另計。';
     const mmmmR2Lines=cart.filter(line=>plIsMmmmR2(productById(line.productId)||line));
     if(mmmmR2Lines.length)feeNote=mmmmR2Lines.length===cart.length?plMmmmR2Freight:feeNote+' 其中 MMMM 吊飾二販：'+plMmmmR2Freight;
     const mmmmR2Direct=mmmmR2Lines.length===cart.length&&mmmmR2Lines.every(line=>productById(line.productId)?.directPayment===true);
