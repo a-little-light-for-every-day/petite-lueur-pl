@@ -2414,11 +2414,11 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       hint.textContent=selected?'這個款式的官方商品頁尚未核對，請勿以其他款式替代。':'請先選擇款式，再開啟對應的官方商品頁。';
     }
   }
-  // Frieren clothing uses the official checkout's mandatory size selector.
+  // All Frieren bundle claims use official checkout; only clothing requires a size.
   function plFrierenClaimUrl(p){
     if(p?.campaignCode!=='BIBISAMA-FRIEREN-ULT-SPLIT-261216')return '';
     const id=String(p.id||'');
-    if(!/^catalog:BIBISAMA-FRIEREN-ULT-SPLIT-261216-0[1-8]$/.test(id))return '';
+    if(!/^catalog:BIBISAMA-FRIEREN-ULT-SPLIT-261216-(?:0[1-9]|1[0-4])$/.test(id))return '';
     return 'https://a-little-light-for-every-day.petitelueur-pl.workers.dev/shop#cart='+encodeURIComponent(JSON.stringify([{product_id:id,quantity:1}]));
   }
   function plCampaignItemHtml(p,allowPreview=false){
@@ -2441,7 +2441,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       ${exactVariantSources?`<button type="button" data-pl-source="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plSource)">選款查看官方頁 ↗</button>`:(source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">商品頁 ↗</a>`:'')}
 
 
-      ${sizedClaim?`<a class="plCatalogOrderBtn" href="${esc(sizedClaim)}" onclick="event.stopPropagation()">選尺寸・申請認領</a>`:(canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:'')}
+      ${sizedClaim?`<a class="plCatalogOrderBtn" href="${esc(sizedClaim)}" onclick="event.stopPropagation()">${/-0[1-8]$/.test(id)?'選尺寸・申請認領':'申請認領'}</a>`:(canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:'')}
       ${manualReview?'<small class="meta">須人工審核 · 審核後付款</small>':''}
       ${activeMode==='news'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutNewsProduct(this.dataset.plAsk,event)">詢問可否代購 ♡</button>`:mode==='inquiry'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutProduct(this.dataset.plAsk,event)">詢問 ♡</button>`:''}
       </div></div>`;
