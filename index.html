@@ -2414,6 +2414,13 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       hint.textContent=selected?'這個款式的官方商品頁尚未核對，請勿以其他款式替代。':'請先選擇款式，再開啟對應的官方商品頁。';
     }
   }
+  // Frieren clothing uses the official checkout's mandatory size selector.
+  function plFrierenClaimUrl(p){
+    if(p?.campaignCode!=='BIBISAMA-FRIEREN-ULT-SPLIT-261216')return '';
+    const id=String(p.id||'');
+    if(!/^catalog:BIBISAMA-FRIEREN-ULT-SPLIT-261216-0[1-8]$/.test(id))return '';
+    return 'https://a-little-light-for-every-day.petitelueur-pl.workers.dev/shop#cart='+encodeURIComponent(JSON.stringify([{product_id:id,quantity:1}]));
+  }
   function plCampaignItemHtml(p,allowPreview=false){
     const mode=storeMode(p),source=plModeOriginalLink(p);
     const exactVariantSources=plExactVariantSources(p);
@@ -2422,6 +2429,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const id=String(p.id||'');
     const canOrder=Boolean(id)&&activeMode!=='news'&&mode==='formal'&&isOrderable(p)&&!p.soldOut;
     const manualReview=canOrder&&plNeedsCartReview(p);
+    const sizedClaim=canOrder?plFrierenClaimUrl(p):'';
     const status=activeMode==='news'?'情報參考':manualReview?'運費待實算・人工審核申請':canOrder?(window.PL_STATIC_HOSTED&&!plCatalogVerified?'可先選規格':'可申請訂購'):mode==='news'?'情報參考':(window.PL_STATIC_HOSTED&&!plCatalogVerified?'即時核對中':'詢問確認');
     return `<div class="plSplitItem" role="listitem">
       <div class="plSplitItemMain">
@@ -2433,7 +2441,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       ${exactVariantSources?`<button type="button" data-pl-source="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plSource)">選款查看官方頁 ↗</button>`:(source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">商品頁 ↗</a>`:'')}
 
 
-      ${canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:''}
+      ${sizedClaim?`<a class="plCatalogOrderBtn" href="${esc(sizedClaim)}" onclick="event.stopPropagation()">選尺寸・申請認領</a>`:(canOrder?`<button class="plCatalogOrderBtn" type="button" data-pl-order="${esc(id)}" onclick="event.stopPropagation();openProductDetail(this.dataset.plOrder)">加入購物車</button>`:'')}
       ${manualReview?'<small class="meta">須人工審核 · 審核後付款</small>':''}
       ${activeMode==='news'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutNewsProduct(this.dataset.plAsk,event)">詢問可否代購 ♡</button>`:mode==='inquiry'&&source?`<button type="button" data-pl-ask="${esc(id)}" onclick="event.stopPropagation();askAboutProduct(this.dataset.plAsk,event)">詢問 ♡</button>`:''}
       </div></div>`;
@@ -2590,6 +2598,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   function plIsNewsView(){return activeMode==='news'}
   const plWorks=[
+   ['葬送的芙莉蓮',['葬送的芙莉蓮','葬送のフリーレン','Frieren','Frieren: Beyond Journey’s End']],
    ['GIVEN 被贈與的未來',['GIVEN','被贈與的未來','ギヴン']],
    ['螢火蟲的出嫁',['螢火蟲的出嫁','ホタルの嫁入り']],
    ['現在的是哪一個多聞！？',['現在的是哪一個多聞','タモンくん今どっち','타몬 군 지금 어느 쪽']],
@@ -2614,6 +2623,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
    return v.split(new RegExp('(^|[^a-z0-9])'+w+'(?=[^a-z0-9]|$)')).length>1;
   }
   function plRichProductWork(p){
+   if(p?.campaignCode==='BIBISAMA-FRIEREN-ULT-SPLIT-261216')return '葬送的芙莉蓮';
    if(Object.hasOwn(p,'work_title'))return plWorks.some(x=>x[0]===p.work_title)?p.work_title:'未分類';
    const texts=[p.title,p.campaignName].map(plRichNorm);
    const found=plWorks.filter(x=>plRichAliases(x[0],x[1]).some(a=>texts.some(t=>plRichAlias(t,plRichNorm(a)))));
@@ -2632,7 +2642,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
    const refs=[p.campaignCode,p.campaignId,p.group_id,g?.id,g?.code,g?.campaignCode].map(norm).filter(Boolean);
    const matches=arr=>arr.some(x=>refs.includes(norm(x)));
    if(g?.interestOnly===true||p.interestOnly===true||g?.flow==='interest_only')return '意願調查';
-   if(g?.splitEnabled===true||plSplitGroups.some(x=>matches([x.id,x.code,x.campaignCode])))return '拆團認領';
+   if(matches(['BIBISAMA-FRIEREN-ULT-SPLIT-261216'])||g?.splitEnabled===true||plSplitGroups.some(x=>matches([x.id,x.code,x.campaignCode])))return '拆團認領';
    if(matches(['KUJITOMO-HOTAYOME-261211','5ede1687-95fb-4ff1-bf39-dc7f4bc34e0b'])||p.code==='SEGA-HOTARU-ANIME-KUJI')return '隨機抽賞';
    if(p.readyLocation==='taiwan_stock')return '現貨販售';
    if(isOnsite(p))return '現地代購';
@@ -3586,6 +3596,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     if(event)event.stopPropagation();
     try{
       const p=productById(id);if(!p)return;
+      const sizedClaim=plFrierenClaimUrl(p);
+      if(sizedClaim&&isOrderable(p)&&!p.soldOut){location.assign(sizedClaim);return;}
+
       if(!isOrderable(p)||p.soldOut){openProductDetail(id);return}
       const config=plVariantConfig(p);
       if(config.needsChoice||config.manual||plSplitCampaignForProduct(p)){openProductDetail(id);return}
@@ -3667,6 +3680,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   async function openProductDetail(id){
     const modal=$('productOverlay').querySelector('.productModal');if(modal)modal.scrollTop=0;
     const p=productById(id);if(!p)return;
+    const sizedClaim=plFrierenClaimUrl(p);
+    if(sizedClaim&&isOrderable(p)&&!p.soldOut){location.assign(sizedClaim);return;}
+
     if(storeMode(p)!=='formal'){plOpenInfoDetail(p);return}
     if(!(await plSplitConfirmCurrentForProduct(p)))return;
     const config=plVariantConfig(p);
@@ -3737,6 +3753,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   function detailQtyStep(id,delta){const p=productById(id),el=detailQtyInput(id);if(!p||!el)return;let n=Math.max(1,Math.floor(Number(el.value||1))+delta);el.value=Math.min(n,maxFor(p))}
   function normalizeDetailQty(id){const p=productById(id),el=detailQtyInput(id);if(!p||!el)return;let n=Math.max(1,Math.floor(Number(el.value||1)));el.value=Math.min(n,maxFor(p))}
   async function addDetailToCart(id){
+    const sized=productById(id),sizedClaim=plFrierenClaimUrl(sized);
+    if(sizedClaim&&isOrderable(sized)&&!sized.soldOut){location.assign(sizedClaim);return;}
+
     try{
       const p=productById(id);if(!p||!isOrderable(p)||p.soldOut)throw new Error('此商品目前不可下單');
       if(!(await plSplitConfirmCurrentForProduct(p)))return;
@@ -3797,6 +3816,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   function cssEscape(v){return String(v).replace(/(["\\])/g,'\\$1')}
   async function addToCart(id){
+    const sized=productById(id),sizedClaim=plFrierenClaimUrl(sized);
+    if(sizedClaim&&isOrderable(sized)&&!sized.soldOut){location.assign(sizedClaim);return;}
+
     try{const p=productById(id);if(!p||!isOrderable(p)||p.soldOut)throw new Error('此商品目前不可下單');if(!(await plSplitConfirmCurrentForProduct(p)))return;const q=Math.max(1,Math.floor(Number(qtyInput(id).value||1)));const v=getSelections(p);const max=maxFor(p);const split=plSplitRoleRemaining(p,v.variantLabel);const already=split!==null?variantQtyInCart(id,v.variantLabel,-1):(perVariantLimit(p)?variantQtyInCart(id,v.variantLabel,-1):currentInCart(id));const server=serverRemaining(p,v.variantLabel);const allowed=Math.min(max,server);if(split!==null&&currentInCart(id)+q>max)throw new Error('本團商品總認領數已達上限');if(already+q>allowed)throw new Error(allowed<=0?'此規格目前已額滿':('目前最多還可加入 '+Math.max(0,allowed-already)+' 件'));const key=String(p.id)+'::'+v.variantLabel;const found=cart.find(x=>x.key===key);if(found)found.quantity+=q;else cart.push({key,productId:p.id,code:p.code,title:p.title,image:p.image,price:p.price,quantity:q,selections:v.selections,variantLabel:v.variantLabel,selectionPreorderLimit:p.selectionPreorderLimit||''});saveCart();qtyInput(id).value=1;openCart()}
     catch(e){alert(e.message)}
   }
