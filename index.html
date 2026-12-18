@@ -2438,7 +2438,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const canOrder=Boolean(id)&&activeMode!=='news'&&mode==='formal'&&isOrderable(p)&&!p.soldOut;
     const manualReview=canOrder&&plNeedsCartReview(p);
     const frierenClaim=canOrder&&plFrierenSku(p);
-    const status=activeMode==='news'?'情報參考':manualReview?'運費待實算・人工審核申請':canOrder?(window.PL_STATIC_HOSTED&&!plCatalogVerified?'可先選規格':'可申請訂購'):mode==='news'?'情報參考':(window.PL_STATIC_HOSTED&&!plCatalogVerified?'即時核對中':'詢問確認');
+    const status=activeMode==='news'?'情報參考':manualReview?'運費待實算・人工審核申請':canOrder?(plYukiDirectPayment(p)?'送出後可直接一補':window.PL_STATIC_HOSTED&&!plCatalogVerified?'可先選規格':'可申請訂購'):mode==='news'?'情報參考':(window.PL_STATIC_HOSTED&&!plCatalogVerified?'即時核對中':'詢問確認');
     return `<div class="plSplitItem" role="listitem">
       <div class="plSplitItemMain">
         <div class="plSplitItemTitle">${name}</div>
@@ -2820,8 +2820,12 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   // plStoreSubmitOrder independently rechecks current Notion prices, status and limits.
   function plNeedsCartReview(p){return p?.shippingPending===true&&p?.manualReviewRequired===true;}
   function plCartNeedsReview(){return cart.some(line=>plNeedsCartReview(productById(line.productId)))||window.plIndependentBonusNeedsReview?.()===true;}
+  function plYukiDirectPayment(p){
+    return plCatalogVerified && p?.campaignCode==='GIVEN-YUKI-C109-COMICOMI-261218' &&
+      p.code==='G1500126551060110001' && p.directPayment===true && p.manualReviewRequired!==true;
+  }
   function isOrderable(p){
-    if(p?.shippingPending===true) return plNeedsCartReview(p)&&p.published===true&&plPublicCampaignOpen(p)&&storeMode(p)==='formal'&&!deadlineExpired(p.preorderDeadline)&&Number(p.price)>0&&!p.soldOut;
+    if(p?.shippingPending===true) return (plNeedsCartReview(p)||plYukiDirectPayment(p))&&p.published===true&&plPublicCampaignOpen(p)&&storeMode(p)==='formal'&&!deadlineExpired(p.preorderDeadline)&&Number(p.price)>0&&!p.soldOut;
     const statuses=productStatuses(p);
     return plPublicCampaignOpen(p) && storeMode(p)==='formal' && statuses.some(s=>['預購中','現貨','少量現貨'].includes(s))
       && !deadlineExpired(p.preorderDeadline)
@@ -3736,7 +3740,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       <div class="detailNote">${plFrierenSku(p)?'每款限認領 1 件。全套認領後由主購確認成團；現在不用匯款。國際運費依實際包裝於二補另計。':mmmmR2?plMmmmR2Freight:isSelection(p)?(p.preorderEnabled?'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨優先出貨，超過現貨數量的部分會轉為預購'+(p.selectionWait?'（'+esc(p.selectionWait)+'）':'')+'，台灣配送費另計。':'飾品選物為台灣端進貨，不計日本境內與國際運費；現貨依網站剩餘庫存為準，台灣配送費另計。'):String(p.kind||'')==='韓國代購'?'台幣訂購價為第一階段商品款。韓國境內運費、韓國→台灣國際運費、包材及實際稅費於二補依帳單結算。國際運費份數為本團暫定分攤權重，須依入倉包裝、實重／材積及出庫帳單核實，並非固定二補金額。':isOnsite(p)?'日本現地代購商品以主購現場實際購得為準；台幣訂購價依本次現地代購倍率換算。國際運費、稅費與台灣配送費仍於後續依實際費用計算。':'台幣訂購價為第一階段商品款。日本境內運費依同一筆官方訂單實際購入商品件數分攤（含 PL 自購）；日本→台灣國際運費採實報實銷，目前小批量可先以約 ¥1,100/kg 作為估算參考（非固定收費），於第二階段付款收取；依當批所有商品的國際運費份數比例分攤，PL 自購商品亦會納入份數並由主購自行負擔。國際物流可能依實重、材積重、包裝體積與當批總重量計費；包材費依訂單分攤，台灣配送依實際方式計算，於第二階段通知。'}</div>
       ${!exactVariantSources&&p.sourceUrl?`<a class="detailLink" href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${/\/title\//.test(String(p.sourceUrl))?'查看官方作品商品總覽 ↗':'查看官方商品頁 ↗'}</a>`:''}
       <div class="detailPurchase">
-        ${plNeedsCartReview(p)?'<p class="meta">運費待實算。整筆申請須人工審核，審核後付款。</p>':mmmmR2&&p.directPayment===true?'<p class="meta">送出訂購申請後即可在「訂單查詢」查看一補金額與匯款資料，不用等付款通知。匯款後請回原單回報。</p>':''}
+        ${plNeedsCartReview(p)?'<p class="meta">運費待實算。整筆申請須人工審核，審核後付款。</p>':(mmmmR2&&p.directPayment===true||plYukiDirectPayment(p))?'<p class="meta">送出訂購申請後即可在「訂單查詢」查看一補金額與匯款資料，不用等付款通知。匯款後請回原單回報。</p>':''}
         ${selectors?`<div class="detailSelectors">${selectors}</div>`:''}
         ${exactVariantSources?`<div class="plExactSourceWrap"><span id="pl_exact_source_hint_${cssSafe(p.id)}" class="plExactSourceHint">請先選擇款式，再開啟對應的官方商品頁。</span><a id="pl_exact_source_${cssSafe(p.id)}" class="detailLink" target="_blank" rel="noopener noreferrer" style="display:none"></a></div>`:''}
         <div class="detailBuyRow">
@@ -3976,7 +3980,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const mmmmR2Lines=cart.filter(line=>plIsMmmmR2(productById(line.productId)||line));
     if(mmmmR2Lines.length)feeNote=mmmmR2Lines.length===cart.length?plMmmmR2Freight:feeNote+' 其中 MMMM 吊飾二販：'+plMmmmR2Freight;
     const mmmmR2Direct=mmmmR2Lines.length===cart.length&&mmmmR2Lines.every(line=>productById(line.productId)?.directPayment===true);
-    $('cartSummary').innerHTML=`<div class="sumrow"><span>商品件數</span><b>${count} 件</b></div><div class="sumrow total"><span></span><b>${money(subtotal)}</b></div><div class="meta">${plCartNeedsReview()?(window.plIndependentBonusNeedsReview?.()===true?'此購物車含獨立官單需求。整筆申請會先由 PL 審核，審核前請勿付款。':'此購物車含須人工審核商品。整筆申請會先由 PL 審核，審核前請勿付款。'):mmmmR2Direct?'送出訂購申請後，可在「訂單查詢」查看一補金額與匯款資料，不用等付款通知。匯款後請回原單回報。':onsite?'此單含日本現地代購：送出後以主購現場實際購得為準；購得後再依流程通知付款。':'此步驟是送出訂購申請，主購確認商品與金額後才會付款通知；付款核對完成才正式成立。'}<br>${feeNote}</div>${subtotal>orderMaxTwd?`<div class="statusMsg bad">已超過單筆上限，請拆單。</div>`:''}`;
+    const yukiDirect=cart.every(line=>plYukiDirectPayment(productById(line.productId)));
+    if(yukiDirect)feeNote='一補只收商品款；國際運費及其他實際費用於二補結算。';
+    $('cartSummary').innerHTML=`<div class="sumrow"><span>商品件數</span><b>${count} 件</b></div><div class="sumrow total"><span></span><b>${money(subtotal)}</b></div><div class="meta">${plCartNeedsReview()?(window.plIndependentBonusNeedsReview?.()===true?'此購物車含獨立官單需求。整筆申請會先由 PL 審核，審核前請勿付款。':'此購物車含須人工審核商品。整筆申請會先由 PL 審核，審核前請勿付款。'):(mmmmR2Direct||yukiDirect)?'送出訂購申請後，可在「訂單查詢」查看一補金額與匯款資料，不用等付款通知。匯款後請回原單回報。':onsite?'此單含日本現地代購：送出後以主購現場實際購得為準；購得後再依流程通知付款。':'此步驟是送出訂購申請，主購確認商品與金額後才會付款通知；付款核對完成才正式成立。'}<br>${feeNote}</div>${subtotal>orderMaxTwd?`<div class="statusMsg bad">已超過單筆上限，請拆單。</div>`:''}`;
   }
   function removeLine(i){cart.splice(i,1);saveCart();renderCart();renderProducts()}
   function cartStep(i,delta){const line=cart[i],p=productById(line.productId);if(!line||!p)return;const next=line.quantity+delta;if(next<1){removeLine(i);return}const max=maxFor(p);const other=perVariantLimit(p)?variantQtyInCart(line.productId,line.variantLabel,i):cart.filter((_,idx)=>idx!==i).filter(x=>String(x.productId)===String(line.productId)).reduce((s,x)=>s+Number(x.quantity||0),0);const allowed=Math.min(max,serverRemaining(p,line.variantLabel));if(other+next>allowed){alert(allowed<=0?'此規格目前已額滿':('目前最多還可加入 '+Math.max(0,allowed-other)+' 件'));return}line.quantity=next;saveCart();renderCart();renderProducts()}
