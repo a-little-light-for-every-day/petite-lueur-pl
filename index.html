@@ -7,6 +7,14 @@
   <meta name="description" content="Petite Lueur PL 提供日本與韓國周邊代購、預購／現貨、代下單、代付及集運協助。查看開團商品、購物須知與訂單進度，支援 Email 安全查單。">
   <meta name="keywords" content="日本代購,韓國代購,日本代付,日本代下單,動畫周邊代購,預購,代運,Petite Lueur PL">
   <meta name="robots" content="index,follow,max-image-preview:large">
+  <style id="plSplitShareStyle">
+    #shop .plSplitShare{grid-column:1/-1;margin:0 0 12px;padding:12px 14px;background:#fbf6f1;border:1px solid #e5d8cb;border-radius:12px;color:#4c3a30;overflow-wrap:anywhere}
+    #shop .plSplitShareRow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+    #shop .plSplitShare a,#shop .plSplitShare button{display:inline-flex;align-items:center;min-height:44px;font:inherit;color:#704c42;text-decoration:underline;text-underline-offset:3px}
+    #shop .plSplitShare button{background:none;border:0;padding:0 4px;cursor:pointer}
+    #shop .plSplitShare p{margin:3px 0}
+    #shop .plSplitShareLinks a{margin-inline-end:16px}
+  </style>
   <link rel="canonical" href="https://a-little-light-for-every-day.github.io/petite-lueur-pl/">
   <meta property="og:locale" content="zh_TW">
   <meta property="og:type" content="website">
@@ -2745,7 +2753,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     document.querySelectorAll('#plRichToolbar [data-catalog-view]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.catalogView===viewMode)));
     // CSS layout change only. Do not rerender and remount embedded X iframe.
   }
-  function resetFilters(){plRichWork=plRichStatus=plRichGroupTypeFilter='';plCatalogSelectedKey='';activeCampaign='全部';activeType='全部';applyKind('全部',false);$('searchInput').value='';renderBrowseFilters();renderProducts()}
+  function resetFilters(){plClearSplitUrl();plRichWork=plRichStatus=plRichGroupTypeFilter='';plCatalogSelectedKey='';activeCampaign='全部';activeType='全部';applyKind('全部',false);$('searchInput').value='';renderBrowseFilters();renderProducts()}
   function parseVariantGroups(text){text=String(text||'').trim();if(!text)return[];return text.split(/[｜|]/).map(part=>{const m=part.trim().match(/^\s*([^：:]{1,24})\s*[：:]\s*(.+)$/);if(!m)return null;const values=m[2].split(/\s*(?:\/|／|,|，)\s*/).map(x=>x.trim()).filter(Boolean);return values.length?{name:m[1].trim(),values}:null}).filter(Boolean)}
   // PL｜規格資料型態：固定規格自動採用；真正可選的款式才顯示下拉選單。
   // 保持 parseVariantGroups 與 Code.gs 的驗證規則一致：單一選項仍回傳 selections。
@@ -2918,21 +2926,22 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       const href=a.getAttribute('href');
       if(href==='#'||!document.getElementById(href.slice(1)))return;
       ev.preventDefault();
-      if(href==='#shop'&&activeMode!=='formal')plOpenFormalStore();
+      if(href==='#shop'&&(activeMode!=='formal'||plSplitRouteCode()))plOpenFormalStore();
       if(href==='#wish'&&activeMode!=='inquiry')setStoreMode('inquiry');
       scrollToAnchorWithOffset(href,true);
     });
     function restoreRoute(){
       const hash=location.hash;
       plRoutePage(hash);
-      if(hash==='#shop'&&activeMode!=='formal')plOpenFormalStore();
+      if(plSplitRouteCode(hash)){plApplySplitRoute();scrollToAnchorWithOffset('#shop',false);return;}
+      if(hash==='#shop'&&(activeMode!=='formal'||plCatalogSelectedKey))plOpenFormalStore();
       if(hash==='#wish'&&activeMode!=='inquiry')setStoreMode('inquiry');
       if(hash)scrollToAnchorWithOffset(hash,false);
       else window.dispatchEvent(new Event('plDockRoute'));
     }
     window.addEventListener('hashchange',restoreRoute);
     window.addEventListener('popstate',restoreRoute);
-    if(location.hash)setTimeout(()=>scrollToAnchorWithOffset(location.hash,false),80);
+    if(location.hash)setTimeout(()=>scrollToAnchorWithOffset(plSplitRouteCode()?'#shop':location.hash,false),80);
   }
 
 
@@ -3374,10 +3383,77 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   let plCatalogVisibleGroups=[];
   let plCatalogSort='new';
   let plDockGroupJump=false;
+  function plSplitRouteCode(hash=location.hash){
+    const match=/^#shop=([A-Za-z0-9_-]{1,100})$/.exec(hash);
+    return match?match[1]:'';
+  }
+  function plClearSplitUrl(){
+    if(!plSplitRouteCode())return;
+    history.pushState(null,'','#shop');
+    window.dispatchEvent(new Event('plDockRoute'));
+  }
+  function plApplySplitRoute(){
+    plCatalogSelectedKey='code:'+plSplitRouteCode();
+    plRichWork=plRichStatus=plRichGroupTypeFilter='';
+    activeKind=activeCampaign=activeType='全部';
+    $('searchInput').value='';
+    setStoreMode('formal');
+  }
+  function plPublicSplitCode(row){
+    const p=row?.items?.[0];
+    if(!p||plRichGroupType(p)!=='拆團認領')return '';
+    const code=String(p.campaignCode||'').trim();
+    return /^[A-Za-z0-9_-]{1,100}$/.test(code)?code:'';
+  }
+  function plSplitShareUrl(code){
+    // Share the stable, deployed storefront that supports this fragment, not an admin URL or preview host.
+    const url=new URL('https://a-little-light-for-every-day.github.io/petite-lueur-pl/');
+    url.hash='shop='+code;
+    return url.href;
+  }
+  function plLiveSplitProgress(code){
+    // Missing catalog rows could be hidden or suspended; only the public live aggregate can count claims.
+    const group=plCatalogVerified&&campaigns.find(c=>String(c.code||c.campaignCode||'')===code);
+    const p=group?.claimProgress;
+    if(!p||![p.total,p.claimed,p.available].every(Number.isSafeInteger)||p.total<1||p.claimed<0||p.available<0||p.claimed+p.available>p.total)return null;
+    return {group,p};
+  }
+  function plSplitStatus(code,items){
+    const p=plLiveSplitProgress(code)?.p;
+    if(p){
+      const gap=p.total-p.claimed;
+      const status=p.formed===true?'已成團':p.available?
+        (code==='BIBISAMA-FRIEREN-ULT-SPLIT-261216'&&gap===p.available?'還差 '+gap+' 款':'還可認領 '+p.available+' 款'):
+        (gap===0?'名額已滿，待主購確認':'目前無開放名額');
+      return p.claimed+'／'+p.total+' 款已認領｜'+status;
+    }
+    const frieren=items.filter(x=>plFrierenSku(x));
+    if(plCatalogVerified&&code==='BIBISAMA-FRIEREN-ULT-SPLIT-261216'&&frieren.length===items.length&&frieren.length){
+      return '目前開放認領 '+new Set(frieren.map(plFrierenSku)).size+' 款｜完整認領進度待確認';
+    }
+    return '認領進度待確認';
+  }
+  function plSplitPanel(current,groups){
+    const code=plPublicSplitCode(current);
+    if(code){
+      const url=plSplitShareUrl(code);
+      return `<aside class="plSplitShare" aria-label="拆團認領資訊"><div class="plSplitShareRow"><strong>${esc(plSplitStatus(code,current.items))}</strong><button type="button" data-pl-copy-split="${esc(url)}">複製本團連結</button></div><p class="meta">認領不代表成團，成團狀態以 PL 確認為準。</p></aside>`;
+    }
+    const requested=plSplitRouteCode();
+    if(requested&&(!current||code!==requested)){
+      const progress=plLiveSplitProgress(requested);
+      const closed=progress?.p.public===true&&progress.p.available===0;
+      const summary=closed?'<strong>'+esc(progress.group.name||progress.group.title||'拆團認領')+'</strong><p>'+esc(plSplitStatus(requested,[]))+'</p>':'<p>這個拆團目前沒有可顯示的收單商品，或連結已失效。</p>';
+      return '<aside class="plSplitShare" aria-label="拆團連結狀態">'+summary+'<a href="#shop">查看全部開團</a></aside>';
+    }
+    if(current)return '';
+    const links=groups.filter(row=>plPublicSplitCode(row)).map(row=>`<a href="#shop=${esc(plPublicSplitCode(row))}">${esc(plCatalogGroupTitle(row))}</a>`);
+    return links.length?`<aside class="plSplitShare plSplitShareLinks" aria-label="拆團認領中"><strong>拆團認領中</strong><div>${links.join('')}</div></aside>`:'';
+  }
   function plOpenFormalStoreAtGroups(event){
     if(event&&(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey))return;
     event?.preventDefault();
-    if(activeMode!=='formal')plOpenFormalStore();
+    if(activeMode!=='formal'||plSplitRouteCode())plOpenFormalStore();
     plDockGroupJump=false;
     scrollToAnchorWithOffset('#shop',true);
   }
@@ -3465,7 +3541,11 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   function plSelectCatalogGroup(index){
     const n=Number(index),row=plCatalogVisibleGroups[n];
     if(n!==-1&&!row)return;
+    const code=plPublicSplitCode(row);
+    if(code&&location.hash!=='#shop='+code)history.pushState(null,'','#shop='+code);
+    else if(!code)plClearSplitUrl();
     plCatalogSelectedKey=row?.key||'';
+    window.dispatchEvent(new Event('plDockRoute'));
     renderBrowseFilters();
     renderProducts();
     // No whole-page scrollIntoView: sidebar behaves like ChatGPT conversation nav.
@@ -3495,8 +3575,9 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const groups=plCatalogBaseGroups(true);
     const matchingGroups=plCatalogBaseGroups();
     const list=matchingGroups.flatMap(group=>group.items);
-    const activeIndex=groups.findIndex(row=>row.key===plCatalogSelectedKey);
-    plCatalogSelectedKey=groups[activeIndex]?.key||'';
+    const requested=plSplitRouteCode();
+    const activeIndex=groups.findIndex(row=>row.key===plCatalogSelectedKey&&(!requested||plPublicSplitCode(row)===requested));
+    if(!requested)plCatalogSelectedKey=groups[activeIndex]?.key||'';
     plCatalogVisibleGroups=groups;
     const chooser=$('plRichExact');
     chooser.replaceChildren(new Option('全部團次','-1'),...groups.map((row,i)=>new Option(plCatalogGroupTitle(row),String(i))));
@@ -3514,7 +3595,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     box.innerHTML='';box.classList.remove('plEditorialHost');box.classList.add('plCatalogHost');box.classList.remove('listMode');box.classList.toggle('plCatalogGridView',viewMode==='grid');box.classList.toggle('plCatalogListView',viewMode==='list');
     if($('resultCount'))$('resultCount').textContent=`找到 ${list.length} 件商品`;
     if(!list.length){
-      box.innerHTML=activeMode==='news'?'<div class="empty plNewsEmpty">目前尚未發布符合條件的日本新品情報。只有確認可以公開的消息才會展示，歡迎透過「代購委託」提供想了解的商品。</div>':'<div class="empty">此分區目前沒有可展示的商品，請查看其他分區或提交代購委託。</div>';return;
+      box.innerHTML=(requested?plSplitPanel(groups[activeIndex],groups):'')+(activeMode==='news'?'<div class="empty plNewsEmpty">目前尚未發布符合條件的日本新品情報。只有確認可以公開的消息才會展示，歡迎透過「代購委託」提供想了解的商品。</div>':'<div class="empty">此分區目前沒有可展示的商品，請查看其他分區或提交代購委託。</div>');return;
     }
     const current=groups[activeIndex];
     const currentItems=current?(matchingGroups.find(row=>row.key===current.key)?.items||[]):list;
@@ -3535,6 +3616,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet')+(!current?' plCatalogAllCampaigns':'');
     el.classList.add('plRichCatalogLayout');
     el.innerHTML=`
+    ${plSplitPanel(current,groups)}
     <section class="plCatalogOfficialPanel" aria-label="所選團次官方公告及原始來源" ${!current?'hidden':''}>
       <div class="plCatalogOfficial plCatalogOfficialClean">
         <div class="plCatalogOfficialHeader"><strong>${tweet?(info.tweetKind==='third_party'?'✦ X 周邊情報':'✦ 原始 X 貼文'):'✦ 商品來源'}</strong></div>
@@ -3558,6 +3640,14 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
       ${gallery.length?`<div class="plFormalCards">${gallery.filter(p=>storeMode(p)!=='formal').map(p=>plCampaignItemHtml(p,!tweet)).join('')}</div>`:'<div class="empty">此團次目前沒有符合分類的商品。</div>'}
     </section>`;
     box.appendChild(el);
+    el.querySelector('[data-pl-copy-split]')?.addEventListener('click',async event=>{
+      const button=event.currentTarget,url=button.dataset.plCopySplit;
+      try{
+        await navigator.clipboard.writeText(url);
+        button.textContent='已複製 ✓';
+        setTimeout(()=>{button.textContent='複製本團連結';},1500);
+      }catch{prompt('複製本團連結：',url);}
+    });
     if(plDockGroupJump){plDockGroupJump=false;if(location.hash==='#shop'&&activeMode==='formal')requestAnimationFrame(()=>{if(location.hash==='#shop'&&activeMode==='formal')scrollToAnchorWithOffset('#plRichExact',false);});}
     const cardHost=el.querySelector('.plFormalCards');if(cardHost)plRenderFormalCards(cardHost,gallery.filter(p=>storeMode(p)==='formal'));
     el.querySelectorAll('[data-pl-kind]').forEach(btn=>btn.addEventListener('click',()=>setTypeSelect(btn.dataset.plKind)));
@@ -4325,6 +4415,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   setStoreMode('all');
   // Deep links from older versions should still open a visible inquiry form.
   if(location.hash==='#wish')setStoreMode('inquiry');
+  else if(plSplitRouteCode())plApplySplitRoute();
   else if(location.hash==='#shop')plOpenFormalStore();
 
 
@@ -4382,7 +4473,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   <button type="button" onclick="plOpenQuickService('progress')"><img width="22" height="22" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2222%22%20height%3D%2222%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23675e58%22%20stroke-width%3D%221.65%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20aria-hidden%3D%22true%22%3E%3Cpath%20d%3D%22M4%206h16M4%2012h16M4%2018h16%22%2F%3E%3C%2Fsvg%3E" alt="" aria-hidden="true"><b>進度與其他</b></button>
 </nav>
 <script>
-(function(){const dock=document.querySelector('.plFourDock');function mark(){const h=location.hash;for(const item of dock.querySelectorAll('[data-pl-dock]')){const selected=item.dataset.plDock==='home'?(!h||h==='#top'):h==='#shop';if(selected)item.setAttribute('aria-current','location');else item.removeAttribute('aria-current')}}mark();window.addEventListener('hashchange',mark);window.addEventListener('plDockRoute',mark);})();
+(function(){const dock=document.querySelector('.plFourDock');function mark(){const h=location.hash;for(const item of dock.querySelectorAll('[data-pl-dock]')){const selected=item.dataset.plDock==='home'?(!h||h==='#top'):/^#shop(?:$|=)/.test(h);if(selected)item.setAttribute('aria-current','location');else item.removeAttribute('aria-current')}}mark();window.addEventListener('hashchange',mark);window.addEventListener('plDockRoute',mark);})();
 </script>
 
 
