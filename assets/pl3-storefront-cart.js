@@ -150,6 +150,36 @@ function plLowkeyCheckoutCopy(){
  if(all){const br=document.createElement("br");summary.replaceChildren(direct,br,"一補收商品款；運費於二補結算。");}
  else {const first=summary.firstChild;if(first?.nodeType===3&&!first.nodeValue.includes(direct))first.nodeValue=first.nodeValue.includes(pending)?first.nodeValue.replace(pending,direct+" 其他團次依各團付款流程辦理。"):first.nodeValue+" "+direct;}
 }
+
+  function plHotaruRankGallery(groupId, choices) {
+   if(groupId!=='NOITAMINA-HOTARU-261221-QUICK')return null;
+   const officialCards=[
+    ['紗都子 1','01'],['進平 1','02'],['康太郎 1','03'],
+    ['紗都子 2','04'],['進平 2','05'],['康太郎 2','06']
+   ];
+   if(!officialCards.every(([label])=>choices.includes(label)))return null;
+   const overview=document.createElement('figure');
+   overview.dataset.rankGallery='hotaru';
+   overview.style.cssText='margin:12px 0;max-width:440px';
+   const caption=document.createElement('figcaption');
+   caption.textContent='官方特典示意圖｜上排 1、下排 2（點圖可放大）';
+   caption.style.cssText='font-size:.92rem;margin-bottom:8px';
+   const grid=document.createElement('div');
+   grid.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px';
+   for(const [label,number] of officialCards){
+    const link=document.createElement('a');
+    link.href='https://www.noitamina-shop.com/image/hotaru-anime/hotayome-bm'+number+'.jpg';
+    link.target='_blank';link.rel='noopener noreferrer';link.style.cssText='display:block;text-align:center;min-width:0';
+    const img=document.createElement('img');
+    img.src=link.href;img.alt=label+' 官方示意圖';img.width=310;img.height=442;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
+    img.style.cssText='display:block;width:100%;height:auto;border-radius:5px';
+    const text=document.createElement('span');text.textContent=label;
+    link.append(img,text);grid.append(link);
+   }
+   overview.append(caption,grid);
+   return overview;
+  }
+
   function plRefresh(){
    const a=document.getElementById("checkout"),st=document.getElementById("plStarBonusCart");
    if(st&&plPG.get(star)===false)st.hidden=true;
@@ -162,7 +192,7 @@ function plLowkeyCheckoutCopy(){
     p.innerHTML="<h3></h3><p>不填也能照常下單。特典以官方實際採購及到卡為準，不保證指定成員。</p><div data-ranks></div><label><input type=checkbox data-repeat> 接受重複成員卡</label><br><label><input type=checkbox data-confirm> 我了解排卡規則</label>";
     if(id==="PLAVE-LOWKEY-WVS-261130"){const msg=document.createElement("p");msg.textContent="同一位客人在本團符合資格的商品金額可跨 Weverse 官單累計，滿 ₩250,000 列入整套優先。官方贈卡逐筆官單計算；須有 5 張分配資格且實到五款齊全，PL 才優先配一整套，不保證成套。";p.querySelector("[data-ranks]").before(msg);}
     p.querySelector("h3").textContent=(plPG.get(id+":title")||"此團")+"｜排卡志願（選填）";
-    const custom=plPG.get(id+":choices")||[], choices=custom.length?custom:["藝俊","諾亞","斑比","銀虎","河玟"];if(custom.length){p.querySelector("p").textContent="志願並非指定或保留。特典款式及張數只依官方實際配發，不填也能下單。";p.querySelector("[data-repeat]").parentElement.lastChild.textContent=" 接受同款重複";}for(let i=1;i<=choices.length;i++){const l=document.createElement("label"),v=document.createElement("select");l.className="field";l.textContent="第 "+i+" 志願";v.add(new Option(custom.length?"請選擇款式":"請選擇成員",""));for(const m of choices)v.add(new Option(m,m));l.append(v);p.querySelector("[data-ranks]").append(l)}a.before(p);plPP.set(id,p);
+    const custom=plPG.get(id+":choices")||[], choices=custom.length?custom:["藝俊","諾亞","斑比","銀虎","河玟"];const gallery=plHotaruRankGallery(id,custom);if(gallery)p.querySelector("[data-ranks]").before(gallery);if(custom.length){p.querySelector("p").textContent="志願並非指定或保留。特典款式及張數只依官方實際配發，不填也能下單。";p.querySelector("[data-repeat]").parentElement.lastChild.textContent=" 接受同款重複";}for(let i=1;i<=choices.length;i++){const l=document.createElement("label"),v=document.createElement("select");l.className="field";l.textContent="第 "+i+" 志願";v.add(new Option(custom.length?"請選擇款式":"請選擇成員",""));for(const m of choices)v.add(new Option(m,m));l.append(v);p.querySelector("[data-ranks]").append(l)}a.before(p);plPP.set(id,p);
    }
   }
   function plDraft(id){const p=plPP.get(id);if(!p||p.hidden||plPG.get(id)!==true)return null;const members=[...p.querySelectorAll("select")].map(x=>x.value),allow_repeat=p.querySelector("[data-repeat]").checked,confirmed=p.querySelector("[data-confirm]").checked;if(!members.some(Boolean)&&!allow_repeat&&!confirmed)return null;const custom=plPG.get(id+":choices")||[];if(custom.length){const selected=members.filter(Boolean);if(!confirmed||!selected.length||members.slice(0,selected.length).some(x=>!x)||new Set(selected).size!==selected.length||!selected.every(x=>custom.includes(x)))throw Error("請依序選擇不重複的款式，並確認排卡規則");return{mode:"custom",members:selected,allow_repeat,confirmed,prefer_full_set:false};}if(!confirmed||members.some(x=>!x)||new Set(members).size!==5)throw Error("請選五位不重複的排卡志願並確認規則，或全部留空");return{members,allow_repeat,confirmed,prefer_full_set:id==="PLAVE-LOWKEY-WVS-261130"}}
