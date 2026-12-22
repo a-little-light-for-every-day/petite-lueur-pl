@@ -3513,14 +3513,14 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
         const main=row.querySelector('.plSplitItemTitle');if(main)main.hidden=true;
 
         const price=row.querySelector('.plSplitItemExtra strong');
-        if(price){price.classList.add('plRichCardTopPrice');title.after(price);}
+        if(price){const tiers=item.quantity_price_tiers;if(Array.isArray(tiers)&&tiers.length)price.textContent=money(tiers.at(-1).unit_price_twd)+'–'+money(item.price);price.classList.add('plRichCardTopPrice');title.after(price);}
         info.appendChild(row);
         const details=document.createElement('details');
         const summary=document.createElement('summary');summary.textContent='商品詳細內容與運費說明';
         const content=document.createElement('p');
         const shares=Number(item.shippingShares);
         const freight=item.readyLocation==='taiwan_stock'?'台灣配送另計，無國際運費二補。':item.shippingPending?(item.manualReviewRequired?'國際運費待實算；人工審核前請勿匯款。':'國際運費於二補實算。'):(shares>0?'國際運費分攤：'+shares+' 份；二補金額依後續通知。':'後續運費及實際分攤依二補通知。');
-        content.textContent=[plPublicVariantLabel(item),item.description||item.note,freight].filter(Boolean).join(' ');
+        const rawNote=String(item.description||item.note||'');const note=item.shippingPending&&item.manualReviewRequired?rawNote.replace(/(?:｜\s*)?國際運費待實算；送出後人工審核，審核前不付款\s*$/u,'').trim():rawNote;content.textContent=[plPublicVariantLabel(item),note,freight].filter(Boolean).join(' ');
         details.append(summary,content);info.appendChild(details);wrap.replaceChildren();
         const media=document.createElement('div');media.className='plFormalCardMedia';
         const placeholder=document.createElement('span');placeholder.className='plFormalPlaceholder';
