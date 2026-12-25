@@ -2640,7 +2640,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   }
   function plRichProductWork(p){
    if(p?.campaignCode==='BIBISAMA-FRIEREN-ULT-SPLIT-261216')return '葬送的芙莉蓮';
-   if(Object.hasOwn(p,'work_title'))return plWorks.some(x=>x[0]===p.work_title)?p.work_title:'未分類';
+   if(Object.hasOwn(p,'work_title'))return typeof p.work_title==='string'&&p.work_title.trim()?p.work_title:'未分類';
    const texts=[p.title,p.campaignName].map(plRichNorm);
    const found=plWorks.filter(x=>plRichAliases(x[0],x[1]).some(a=>texts.some(t=>plRichAlias(t,plRichNorm(a)))));
    return found.length===1?found[0][0]:'未分類';
@@ -2711,7 +2711,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
         const states=productStatuses(p);
         if(p.published!==true || states.includes('暫停接單') || states.includes('完售'))return false;
       }
-      const work=plRichProductWork(p), aliases=plRichAliases(work,plWorks.find(x=>x[0]===work)?.[1]);
+      const work=plRichProductWork(p), aliases=plRichAliases(work,Array.isArray(p.work_aliases)?p.work_aliases:plWorks.find(x=>x[0]===work)?.[1]);
       const g=plCampaignForProduct(p);
       const text=[p.title,p.code,p.campaignName,p.campaignCode,p.campaignId,p.group_id,g?.id,g?.code,g?.name,g?.title,p.productType,plRichGroupType(p),work,...aliases].map(plRichNorm);
       const kindMatch=activeKind==='全部'||(activeKind==='現地代購'?isOnsite(p):(!isOnsite(p)&&p.kind===activeKind));
