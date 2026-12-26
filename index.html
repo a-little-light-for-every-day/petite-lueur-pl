@@ -2658,7 +2658,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
    const refs=[p.campaignCode,p.campaignId,p.group_id,g?.id,g?.code,g?.campaignCode].map(norm).filter(Boolean);
    const matches=arr=>arr.some(x=>refs.includes(norm(x)));
    if(g?.interestOnly===true||p.interestOnly===true||g?.flow==='interest_only')return '意願調查';
-   if(matches(['BIBISAMA-FRIEREN-ULT-SPLIT-261216'])||g?.splitEnabled===true||plSplitGroups.some(x=>matches([x.id,x.code,x.campaignCode])))return '拆團認領';
+   if(matches(['BIBISAMA-FRIEREN-ULT-SPLIT-261216','KINGKUJI-TAMON-261226-CLAIM'])||g?.splitEnabled===true||plSplitGroups.some(x=>matches([x.id,x.code,x.campaignCode])))return '拆團認領';
    if(matches(['KUJITOMO-HOTAYOME-261211','5ede1687-95fb-4ff1-bf39-dc7f4bc34e0b'])||p.code==='SEGA-HOTARU-ANIME-KUJI')return '隨機抽賞';
    if(p.readyLocation==='taiwan_stock')return '現貨販售';
    if(isOnsite(p))return '現地代購';
@@ -2829,8 +2829,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
   function plNeedsCartReview(p){return p?.shippingPending===true&&p?.manualReviewRequired===true;}
   function plCartNeedsReview(){return cart.some(line=>plNeedsCartReview(productById(line.productId)))||window.plIndependentBonusNeedsReview?.()===true;}
   function plYukiDirectPayment(p){
-    return plCatalogVerified && p?.campaignCode==='GIVEN-YUKI-C109-COMICOMI-261218' &&
-      p.code==='G1500126551060110001' && p.directPayment===true && p.manualReviewRequired!==true;
+    return plCatalogVerified && ((p?.campaignCode==='GIVEN-YUKI-C109-COMICOMI-261218' && p.code==='G1500126551060110001') || (p?.campaignCode==='KINGKUJI-TAMON-261226-CLAIM' && p.shippingPending!==true)) && p.directPayment===true && p.manualReviewRequired!==true;
   }
   function isOrderable(p){
     if(p?.shippingPending===true) return (plNeedsCartReview(p)||plYukiDirectPayment(p))&&p.published===true&&plPublicCampaignOpen(p)&&storeMode(p)==='formal'&&!deadlineExpired(p.preorderDeadline)&&Number(p.price)>0&&!p.soldOut;
