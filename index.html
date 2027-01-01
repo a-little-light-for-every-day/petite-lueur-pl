@@ -3462,6 +3462,10 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     setStoreMode('formal');
   }
   function plPublicVariantLabel(p){
+    if(p?.campaignCode==='HOLOJONG-NEWYEAR-270101-INTENT'){
+      const role=/^HOLOJONG-270101-(?:PANEL|BADGE|STICKER|VOICE)-(HAJ|KAN|RIO|SU)$/.exec(String(p.code||''))?.[1];
+      if(role)return {HAJ:'轟はじめ',KAN:'音乃瀬奏',RIO:'響咲リオナ',SU:'水宮枢'}[role];
+    }
     const label=String(p.title||'').trim();
     const at=label.lastIndexOf('｜'), suffix=at<0?'':label.slice(at+1).trim();
     if(!suffix||/^(隨機|全.*套|BOX)/i.test(suffix))return '';
@@ -3512,7 +3516,7 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
         const main=row.querySelector('.plSplitItemTitle');if(main)main.hidden=true;
 
         const price=row.querySelector('.plSplitItemExtra strong');
-        if(price){const tiers=item.quantity_price_tiers;if(Array.isArray(tiers)&&tiers.length)price.textContent=money(tiers.at(-1).unit_price_twd)+'–'+money(item.price);price.classList.add('plRichCardTopPrice');title.after(price);}
+        if(price){const tiers=item.quantity_price_tiers;if(Array.isArray(tiers)&&tiers.length){const low=Number(tiers.at(-1).unit_price_twd),base=Number(item.price);price.textContent=low===base?money(item.price):money(low)+'–'+money(item.price);}price.classList.add('plRichCardTopPrice');title.after(price);}
         info.appendChild(row);
         const details=document.createElement('details');
         const summary=document.createElement('summary');summary.textContent='商品詳細內容與運費說明';
@@ -3611,7 +3615,8 @@ html[data-pl-page="shop"] :is(.plMobileGuideBanner,.legacyHero,#onsiteLive,#guid
     const mobileOptions=groups.map((row,i)=>`<option value="${i}" ${i===activeIndex?'selected':''}>${esc(plCatalogGroupTitle(row))}（${row.items.length}）</option>`).join('');
     const domain=(()=>{try{return new URL(source).hostname.replace(/^www\./,'')}catch(e){return ''}})();
     const gallery=currentItems.filter(p=>activeType==='全部'||inferProductType(p)===activeType);
-    if($('resultCount'))$('resultCount').textContent=`找到 ${gallery.length} 件商品`;
+    const displayCount=gallery.filter(p=>storeMode(p)!=='formal').length+plCatalogGrouping(gallery.filter(p=>storeMode(p)==='formal')).length;
+    if($('resultCount'))$('resultCount').textContent=`找到 ${displayCount} 件商品${displayCount===gallery.length?'':`（${gallery.length} 款）`}`;
     const el=document.createElement('div');el.className='plCatalogLayout'+(tweet?' plCatalogHasTweet':' plCatalogNoTweet')+(!current?' plCatalogAllCampaigns':'');
     el.classList.add('plRichCatalogLayout');
     el.innerHTML=`
