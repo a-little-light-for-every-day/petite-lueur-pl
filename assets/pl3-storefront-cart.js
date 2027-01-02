@@ -266,6 +266,10 @@ function plLowkeyCheckoutCopy(){
      const preference=plPG.get(star)!==false&&window.plStarBonusDraft?window.plStarBonusDraft():null;
      const bundleError=plBundleCartIssue();if(bundleError)throw Error(bundleError);const groups=new Map();for(const line of cart){const p=typeof productById==='function'?productById(line.productId):null;if(!p?.campaignCode)throw Error('部分商品團次尚未核實，請重新整理後確認');if(!groups.has(p.campaignCode))groups.set(p.campaignCode,[]);const sized=typeof plFrierenSized==='function'&&plFrierenSized(p);const size=line.selections?.['尺寸'];if(sized&&(!Array.isArray(p.frierenSizeOptions)||!p.frierenSizeOptions.includes(size)))throw Error('請返回選擇官方可認領尺寸');groups.get(p.campaignCode).push({product_id:line.productId,quantity:line.quantity,...(Array.isArray(p.quantity_price_tiers)&&p.quantity_price_tiers.length?{expected_unit_price_twd:plTierPrice(p,currentInCart(line.productId))}:{}),...(sized?{size}:{})});}
      if(groups.has('PL-READY-TAIWAN')&&delivery==='黑貓宅急便－抵台後併入第二次付款')throw Error('台灣現貨沒有二補，請選賣貨便、交貨便或黑貓運費到付。');
+     const orderFees=new Map();
+     for(const line of cart){const p=productById(line.productId),fee=p?.orderFeeTwd??0;if(!Number.isSafeInteger(fee)||fee<0)throw Error('代購費尚未核實');if(orderFees.has(p.campaignCode)&&orderFees.get(p.campaignCode)!==fee)throw Error('同團代購費不一致，請重新整理');orderFees.set(p.campaignCode,fee);}
+     const firstTotal=cart.reduce((s,line)=>s+plCartLinePrice(line)*Number(line.quantity||0),0)+[...orderFees.values()].reduce((n,v)=>n+v,0);
+     if(firstTotal>22000)throw Error('超過單筆上限（含代購費），請拆單。');
      const prefs=new Map([...groups.keys()].map(id=>[id,id===star?preference:plDraft(id)]));
      const purchaseOptions=officialBonusPayload();
      busy=true;btn.disabled=true;send.disabled=true;btn.textContent='正在驗證與送出…';setCheckoutLocked(true);show('正在送出原本的申請，請稍候。');
@@ -273,7 +277,7 @@ function plLowkeyCheckoutCopy(){
       if(!restored){if(requestedEmail!==e||!/^\d{6}$/.test(value('plInlineOtp')))throw Error('請先寄送並填寫這個 Email 的六位數驗證碼');const verified=await request('/api/auth/verify-code',{email:e,code:value('plInlineOtp')});token=verified.token;}verifiedEmail=e;
      }
      // A single authoritative request for all selected groups, including carts whose cached products looked ordinary.
-     const payload={name,...purchaseOptions,groups:[...groups].map(([group_id,items])=>({group_id,items,...(prefs.get(group_id)?{benefit_preference:prefs.get(group_id)}:{})})),adult_confirmed:true,terms_confirmed:true,no_abandon_confirmed:true,contact,delivery_method:delivery};
+     const payload={name,...purchaseOptions,groups:[...groups].map(([group_id,items])=>({group_id,items,...(orderFees.get(group_id)?{expected_order_fee_twd:orderFees.get(group_id)}:{}),...(prefs.get(group_id)?{benefit_preference:prefs.get(group_id)}:{})})),adult_confirmed:true,terms_confirmed:true,no_abandon_confirmed:true,contact,delivery_method:delivery};
      const key=await attemptKey({email:e,...payload});
      const r=await request('/api/operations/checkout-batch-review',{key,...payload},token);
      const result=r.result,ids=result?.order_ids;
